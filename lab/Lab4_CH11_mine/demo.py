@@ -31,6 +31,16 @@ NAMES = {
 }
 
 
+# SFT 用的標準答案格式（GSM8K 原始解法整理後），只收錄 demo 會用到的題目
+GT_LABELS = {
+    48: ("Let me solve this step by step.\n"
+         "Step 1: If Tracy used a piece of wire 4 feet long, since 1 foot is equal to 12 inches, "
+         "the total length of the wire in inches was 12*4=48 inches.\n"
+         "Step 2: Since the wire was cut into pieces 6 inches long, Tracy obtained 48/6=8 pieces\n"
+         "Final Answer: 8"),
+}
+
+
 def load_eval(name):
     p = RES / f"eval_{name}.json"
     return json.loads(p.read_text()) if p.exists() else None
@@ -74,6 +84,8 @@ def cmd_outputs(idx="48"):
     evals = {n: load_eval(n) for n in ["base", "sft", "grpo_acc"]}
     d0 = evals["sft"]["details"][i]
     print(f"題目（GSM8K test #{i}）：{d0['question']}\n正確答案：{d0['ground_truth']}\n")
+    if i in GT_LABELS:
+        print(f"── 標準答案（GT label，SFT 要學的樣子）\n{GT_LABELS[i]}\n")
     for n, e in evals.items():
         d = e["details"][i]
         out = d["output"].strip()

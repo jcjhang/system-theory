@@ -1,0 +1,1020 @@
+{
+ "summary": {
+  "agent": "ppo",
+  "ckpt": "PPO_bus14_T_0_0_H_I__1795529132_6126.tar",
+  "global_step": 660000,
+  "obs_norm": "online (warmup 5)",
+  "env": "l2rpn_case14_sandbox",
+  "subset": "val",
+  "n_chronics": 100,
+  "mean_survival": 0.20175719246031742,
+  "ci95": 0.04871662418127813,
+  "full_completion_rate": 0.06,
+  "mean_overload_steps": 4.28,
+  "mean_actions": 38.49,
+  "mean_decisions": 43.81,
+  "wall_seconds": 121.8
+ },
+ "per_chronic": [
+  {
+   "chronic": "0005",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 13,
+   "n_actions": 8,
+   "n_overload_steps": 3,
+   "seconds": 5.4
+  },
+  {
+   "chronic": "0015",
+   "steps": 802,
+   "max_steps": 8064,
+   "survival": 0.09945436507936507,
+   "n_decisions": 10,
+   "n_actions": 7,
+   "n_overload_steps": 4,
+   "seconds": 0.54
+  },
+  {
+   "chronic": "0025",
+   "steps": 1092,
+   "max_steps": 8064,
+   "survival": 0.13541666666666666,
+   "n_decisions": 12,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.77
+  },
+  {
+   "chronic": "0035",
+   "steps": 2530,
+   "max_steps": 8064,
+   "survival": 0.31374007936507936,
+   "n_decisions": 41,
+   "n_actions": 41,
+   "n_overload_steps": 3,
+   "seconds": 1.85
+  },
+  {
+   "chronic": "0045",
+   "steps": 1097,
+   "max_steps": 8064,
+   "survival": 0.13603670634920634,
+   "n_decisions": 41,
+   "n_actions": 41,
+   "n_overload_steps": 6,
+   "seconds": 0.78
+  },
+  {
+   "chronic": "0055",
+   "steps": 3013,
+   "max_steps": 8064,
+   "survival": 0.3736359126984127,
+   "n_decisions": 127,
+   "n_actions": 124,
+   "n_overload_steps": 0,
+   "seconds": 2.02
+  },
+  {
+   "chronic": "0065",
+   "steps": 797,
+   "max_steps": 8064,
+   "survival": 0.09883432539682539,
+   "n_decisions": 8,
+   "n_actions": 8,
+   "n_overload_steps": 4,
+   "seconds": 0.52
+  },
+  {
+   "chronic": "0075",
+   "steps": 521,
+   "max_steps": 8064,
+   "survival": 0.06460813492063493,
+   "n_decisions": 11,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.34
+  },
+  {
+   "chronic": "0085",
+   "steps": 515,
+   "max_steps": 8064,
+   "survival": 0.0638640873015873,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.33
+  },
+  {
+   "chronic": "0095",
+   "steps": 967,
+   "max_steps": 8064,
+   "survival": 0.11991567460317461,
+   "n_decisions": 42,
+   "n_actions": 35,
+   "n_overload_steps": 5,
+   "seconds": 0.65
+  },
+  {
+   "chronic": "0105",
+   "steps": 990,
+   "max_steps": 8064,
+   "survival": 0.12276785714285714,
+   "n_decisions": 22,
+   "n_actions": 22,
+   "n_overload_steps": 2,
+   "seconds": 0.65
+  },
+  {
+   "chronic": "0115",
+   "steps": 800,
+   "max_steps": 8064,
+   "survival": 0.0992063492063492,
+   "n_decisions": 13,
+   "n_actions": 13,
+   "n_overload_steps": 2,
+   "seconds": 0.53
+  },
+  {
+   "chronic": "0125",
+   "steps": 2419,
+   "max_steps": 8064,
+   "survival": 0.29997519841269843,
+   "n_decisions": 88,
+   "n_actions": 78,
+   "n_overload_steps": 0,
+   "seconds": 1.63
+  },
+  {
+   "chronic": "0135",
+   "steps": 430,
+   "max_steps": 8064,
+   "survival": 0.053323412698412696,
+   "n_decisions": 32,
+   "n_actions": 32,
+   "n_overload_steps": 4,
+   "seconds": 0.3
+  },
+  {
+   "chronic": "0145",
+   "steps": 510,
+   "max_steps": 8064,
+   "survival": 0.06324404761904762,
+   "n_decisions": 11,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.34
+  },
+  {
+   "chronic": "0155",
+   "steps": 1092,
+   "max_steps": 8064,
+   "survival": 0.13541666666666666,
+   "n_decisions": 30,
+   "n_actions": 30,
+   "n_overload_steps": 2,
+   "seconds": 1.06
+  },
+  {
+   "chronic": "0165",
+   "steps": 520,
+   "max_steps": 8064,
+   "survival": 0.06448412698412699,
+   "n_decisions": 57,
+   "n_actions": 52,
+   "n_overload_steps": 13,
+   "seconds": 0.38
+  },
+  {
+   "chronic": "0175",
+   "steps": 1875,
+   "max_steps": 8064,
+   "survival": 0.23251488095238096,
+   "n_decisions": 100,
+   "n_actions": 100,
+   "n_overload_steps": 4,
+   "seconds": 1.83
+  },
+  {
+   "chronic": "0185",
+   "steps": 399,
+   "max_steps": 8064,
+   "survival": 0.049479166666666664,
+   "n_decisions": 23,
+   "n_actions": 8,
+   "n_overload_steps": 4,
+   "seconds": 0.28
+  },
+  {
+   "chronic": "0195",
+   "steps": 1401,
+   "max_steps": 8064,
+   "survival": 0.17373511904761904,
+   "n_decisions": 71,
+   "n_actions": 65,
+   "n_overload_steps": 3,
+   "seconds": 0.95
+  },
+  {
+   "chronic": "0205",
+   "steps": 3278,
+   "max_steps": 8064,
+   "survival": 0.40649801587301587,
+   "n_decisions": 169,
+   "n_actions": 153,
+   "n_overload_steps": 7,
+   "seconds": 2.62
+  },
+  {
+   "chronic": "0215",
+   "steps": 1084,
+   "max_steps": 8064,
+   "survival": 0.13442460317460317,
+   "n_decisions": 61,
+   "n_actions": 60,
+   "n_overload_steps": 4,
+   "seconds": 0.78
+  },
+  {
+   "chronic": "0225",
+   "steps": 723,
+   "max_steps": 8064,
+   "survival": 0.0896577380952381,
+   "n_decisions": 5,
+   "n_actions": 5,
+   "n_overload_steps": 4,
+   "seconds": 0.49
+  },
+  {
+   "chronic": "0235",
+   "steps": 1114,
+   "max_steps": 8064,
+   "survival": 0.13814484126984128,
+   "n_decisions": 31,
+   "n_actions": 29,
+   "n_overload_steps": 6,
+   "seconds": 0.77
+  },
+  {
+   "chronic": "0245",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 9,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.27
+  },
+  {
+   "chronic": "0255",
+   "steps": 1381,
+   "max_steps": 8064,
+   "survival": 0.17125496031746032,
+   "n_decisions": 18,
+   "n_actions": 18,
+   "n_overload_steps": 3,
+   "seconds": 0.94
+  },
+  {
+   "chronic": "0265",
+   "steps": 2826,
+   "max_steps": 8064,
+   "survival": 0.35044642857142855,
+   "n_decisions": 22,
+   "n_actions": 19,
+   "n_overload_steps": 0,
+   "seconds": 2.1
+  },
+  {
+   "chronic": "0275",
+   "steps": 402,
+   "max_steps": 8064,
+   "survival": 0.04985119047619048,
+   "n_decisions": 24,
+   "n_actions": 16,
+   "n_overload_steps": 8,
+   "seconds": 0.31
+  },
+  {
+   "chronic": "0285",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 44,
+   "n_actions": 44,
+   "n_overload_steps": 6,
+   "seconds": 5.36
+  },
+  {
+   "chronic": "0295",
+   "steps": 1092,
+   "max_steps": 8064,
+   "survival": 0.13541666666666666,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.71
+  },
+  {
+   "chronic": "0305",
+   "steps": 1054,
+   "max_steps": 8064,
+   "survival": 0.1307043650793651,
+   "n_decisions": 20,
+   "n_actions": 20,
+   "n_overload_steps": 7,
+   "seconds": 0.73
+  },
+  {
+   "chronic": "0315",
+   "steps": 507,
+   "max_steps": 8064,
+   "survival": 0.06287202380952381,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.33
+  },
+  {
+   "chronic": "0325",
+   "steps": 519,
+   "max_steps": 8064,
+   "survival": 0.06436011904761904,
+   "n_decisions": 7,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.34
+  },
+  {
+   "chronic": "0335",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 9,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.26
+  },
+  {
+   "chronic": "0345",
+   "steps": 1557,
+   "max_steps": 8064,
+   "survival": 0.19308035714285715,
+   "n_decisions": 32,
+   "n_actions": 30,
+   "n_overload_steps": 0,
+   "seconds": 1.03
+  },
+  {
+   "chronic": "0355",
+   "steps": 4435,
+   "max_steps": 8064,
+   "survival": 0.5499751984126984,
+   "n_decisions": 182,
+   "n_actions": 144,
+   "n_overload_steps": 6,
+   "seconds": 3.77
+  },
+  {
+   "chronic": "0365",
+   "steps": 1082,
+   "max_steps": 8064,
+   "survival": 0.1341765873015873,
+   "n_decisions": 18,
+   "n_actions": 18,
+   "n_overload_steps": 5,
+   "seconds": 0.74
+  },
+  {
+   "chronic": "0375",
+   "steps": 515,
+   "max_steps": 8064,
+   "survival": 0.0638640873015873,
+   "n_decisions": 74,
+   "n_actions": 24,
+   "n_overload_steps": 5,
+   "seconds": 0.37
+  },
+  {
+   "chronic": "0385",
+   "steps": 4550,
+   "max_steps": 8064,
+   "survival": 0.5642361111111112,
+   "n_decisions": 175,
+   "n_actions": 172,
+   "n_overload_steps": 2,
+   "seconds": 3.44
+  },
+  {
+   "chronic": "0395",
+   "steps": 407,
+   "max_steps": 8064,
+   "survival": 0.05047123015873016,
+   "n_decisions": 22,
+   "n_actions": 15,
+   "n_overload_steps": 4,
+   "seconds": 0.28
+  },
+  {
+   "chronic": "0405",
+   "steps": 808,
+   "max_steps": 8064,
+   "survival": 0.1001984126984127,
+   "n_decisions": 6,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.61
+  },
+  {
+   "chronic": "0415",
+   "steps": 1013,
+   "max_steps": 8064,
+   "survival": 0.12562003968253968,
+   "n_decisions": 72,
+   "n_actions": 72,
+   "n_overload_steps": 2,
+   "seconds": 0.72
+  },
+  {
+   "chronic": "0425",
+   "steps": 2824,
+   "max_steps": 8064,
+   "survival": 0.3501984126984127,
+   "n_decisions": 174,
+   "n_actions": 162,
+   "n_overload_steps": 8,
+   "seconds": 2.64
+  },
+  {
+   "chronic": "0435",
+   "steps": 395,
+   "max_steps": 8064,
+   "survival": 0.04898313492063492,
+   "n_decisions": 17,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.27
+  },
+  {
+   "chronic": "0445",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 10,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.26
+  },
+  {
+   "chronic": "0455",
+   "steps": 1261,
+   "max_steps": 8064,
+   "survival": 0.15637400793650794,
+   "n_decisions": 37,
+   "n_actions": 34,
+   "n_overload_steps": 9,
+   "seconds": 0.85
+  },
+  {
+   "chronic": "0465",
+   "steps": 1089,
+   "max_steps": 8064,
+   "survival": 0.13504464285714285,
+   "n_decisions": 69,
+   "n_actions": 50,
+   "n_overload_steps": 2,
+   "seconds": 0.75
+  },
+  {
+   "chronic": "0475",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 76,
+   "n_actions": 75,
+   "n_overload_steps": 2,
+   "seconds": 5.6
+  },
+  {
+   "chronic": "0485",
+   "steps": 393,
+   "max_steps": 8064,
+   "survival": 0.04873511904761905,
+   "n_decisions": 14,
+   "n_actions": 8,
+   "n_overload_steps": 3,
+   "seconds": 0.28
+  },
+  {
+   "chronic": "0495",
+   "steps": 5411,
+   "max_steps": 8064,
+   "survival": 0.6710069444444444,
+   "n_decisions": 154,
+   "n_actions": 153,
+   "n_overload_steps": 9,
+   "seconds": 3.91
+  },
+  {
+   "chronic": "0505",
+   "steps": 397,
+   "max_steps": 8064,
+   "survival": 0.04923115079365079,
+   "n_decisions": 8,
+   "n_actions": 8,
+   "n_overload_steps": 1,
+   "seconds": 0.26
+  },
+  {
+   "chronic": "0515",
+   "steps": 437,
+   "max_steps": 8064,
+   "survival": 0.054191468253968256,
+   "n_decisions": 8,
+   "n_actions": 8,
+   "n_overload_steps": 4,
+   "seconds": 0.29
+  },
+  {
+   "chronic": "0525",
+   "steps": 385,
+   "max_steps": 8064,
+   "survival": 0.04774305555555555,
+   "n_decisions": 11,
+   "n_actions": 8,
+   "n_overload_steps": 4,
+   "seconds": 0.26
+  },
+  {
+   "chronic": "0535",
+   "steps": 950,
+   "max_steps": 8064,
+   "survival": 0.11780753968253968,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.63
+  },
+  {
+   "chronic": "0545",
+   "steps": 513,
+   "max_steps": 8064,
+   "survival": 0.06361607142857142,
+   "n_decisions": 23,
+   "n_actions": 22,
+   "n_overload_steps": 4,
+   "seconds": 0.35
+  },
+  {
+   "chronic": "0555",
+   "steps": 7016,
+   "max_steps": 8064,
+   "survival": 0.8700396825396826,
+   "n_decisions": 309,
+   "n_actions": 258,
+   "n_overload_steps": 4,
+   "seconds": 4.79
+  },
+  {
+   "chronic": "0565",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 161,
+   "n_actions": 132,
+   "n_overload_steps": 35,
+   "seconds": 5.58
+  },
+  {
+   "chronic": "0575",
+   "steps": 814,
+   "max_steps": 8064,
+   "survival": 0.10094246031746032,
+   "n_decisions": 22,
+   "n_actions": 22,
+   "n_overload_steps": 7,
+   "seconds": 0.56
+  },
+  {
+   "chronic": "0585",
+   "steps": 1098,
+   "max_steps": 8064,
+   "survival": 0.13616071428571427,
+   "n_decisions": 82,
+   "n_actions": 72,
+   "n_overload_steps": 5,
+   "seconds": 0.95
+  },
+  {
+   "chronic": "0595",
+   "steps": 1296,
+   "max_steps": 8064,
+   "survival": 0.16071428571428573,
+   "n_decisions": 94,
+   "n_actions": 93,
+   "n_overload_steps": 2,
+   "seconds": 0.99
+  },
+  {
+   "chronic": "0605",
+   "steps": 4553,
+   "max_steps": 8064,
+   "survival": 0.5646081349206349,
+   "n_decisions": 16,
+   "n_actions": 16,
+   "n_overload_steps": 2,
+   "seconds": 3.03
+  },
+  {
+   "chronic": "0615",
+   "steps": 1246,
+   "max_steps": 8064,
+   "survival": 0.1545138888888889,
+   "n_decisions": 6,
+   "n_actions": 6,
+   "n_overload_steps": 2,
+   "seconds": 0.82
+  },
+  {
+   "chronic": "0625",
+   "steps": 2424,
+   "max_steps": 8064,
+   "survival": 0.3005952380952381,
+   "n_decisions": 192,
+   "n_actions": 156,
+   "n_overload_steps": 10,
+   "seconds": 1.69
+  },
+  {
+   "chronic": "0635",
+   "steps": 404,
+   "max_steps": 8064,
+   "survival": 0.05009920634920635,
+   "n_decisions": 27,
+   "n_actions": 20,
+   "n_overload_steps": 8,
+   "seconds": 0.28
+  },
+  {
+   "chronic": "0645",
+   "steps": 819,
+   "max_steps": 8064,
+   "survival": 0.1015625,
+   "n_decisions": 15,
+   "n_actions": 15,
+   "n_overload_steps": 2,
+   "seconds": 0.55
+  },
+  {
+   "chronic": "0655",
+   "steps": 667,
+   "max_steps": 8064,
+   "survival": 0.08271329365079365,
+   "n_decisions": 17,
+   "n_actions": 17,
+   "n_overload_steps": 2,
+   "seconds": 0.44
+  },
+  {
+   "chronic": "0665",
+   "steps": 1004,
+   "max_steps": 8064,
+   "survival": 0.12450396825396826,
+   "n_decisions": 2,
+   "n_actions": 2,
+   "n_overload_steps": 1,
+   "seconds": 0.66
+  },
+  {
+   "chronic": "0675",
+   "steps": 1082,
+   "max_steps": 8064,
+   "survival": 0.1341765873015873,
+   "n_decisions": 24,
+   "n_actions": 24,
+   "n_overload_steps": 2,
+   "seconds": 0.72
+  },
+  {
+   "chronic": "0685",
+   "steps": 1235,
+   "max_steps": 8064,
+   "survival": 0.1531498015873016,
+   "n_decisions": 29,
+   "n_actions": 29,
+   "n_overload_steps": 15,
+   "seconds": 0.83
+  },
+  {
+   "chronic": "0695",
+   "steps": 1267,
+   "max_steps": 8064,
+   "survival": 0.15711805555555555,
+   "n_decisions": 81,
+   "n_actions": 74,
+   "n_overload_steps": 3,
+   "seconds": 1.25
+  },
+  {
+   "chronic": "0705",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 6,
+   "n_actions": 6,
+   "n_overload_steps": 3,
+   "seconds": 0.26
+  },
+  {
+   "chronic": "0715",
+   "steps": 514,
+   "max_steps": 8064,
+   "survival": 0.06374007936507936,
+   "n_decisions": 4,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.4
+  },
+  {
+   "chronic": "0725",
+   "steps": 534,
+   "max_steps": 8064,
+   "survival": 0.0662202380952381,
+   "n_decisions": 24,
+   "n_actions": 18,
+   "n_overload_steps": 4,
+   "seconds": 0.78
+  },
+  {
+   "chronic": "0735",
+   "steps": 1011,
+   "max_steps": 8064,
+   "survival": 0.1253720238095238,
+   "n_decisions": 43,
+   "n_actions": 39,
+   "n_overload_steps": 2,
+   "seconds": 0.76
+  },
+  {
+   "chronic": "0745",
+   "steps": 409,
+   "max_steps": 8064,
+   "survival": 0.05071924603174603,
+   "n_decisions": 28,
+   "n_actions": 12,
+   "n_overload_steps": 6,
+   "seconds": 0.3
+  },
+  {
+   "chronic": "0755",
+   "steps": 804,
+   "max_steps": 8064,
+   "survival": 0.09970238095238096,
+   "n_decisions": 5,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.54
+  },
+  {
+   "chronic": "0765",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 9,
+   "n_actions": 6,
+   "n_overload_steps": 2,
+   "seconds": 0.3
+  },
+  {
+   "chronic": "0775",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 28,
+   "n_actions": 28,
+   "n_overload_steps": 3,
+   "seconds": 5.75
+  },
+  {
+   "chronic": "0785",
+   "steps": 391,
+   "max_steps": 8064,
+   "survival": 0.048487103174603176,
+   "n_decisions": 13,
+   "n_actions": 8,
+   "n_overload_steps": 4,
+   "seconds": 0.28
+  },
+  {
+   "chronic": "0795",
+   "steps": 985,
+   "max_steps": 8064,
+   "survival": 0.12214781746031746,
+   "n_decisions": 40,
+   "n_actions": 24,
+   "n_overload_steps": 10,
+   "seconds": 0.96
+  },
+  {
+   "chronic": "0805",
+   "steps": 2821,
+   "max_steps": 8064,
+   "survival": 0.3498263888888889,
+   "n_decisions": 133,
+   "n_actions": 132,
+   "n_overload_steps": 9,
+   "seconds": 2.05
+  },
+  {
+   "chronic": "0815",
+   "steps": 419,
+   "max_steps": 8064,
+   "survival": 0.0519593253968254,
+   "n_decisions": 27,
+   "n_actions": 27,
+   "n_overload_steps": 3,
+   "seconds": 0.33
+  },
+  {
+   "chronic": "0825",
+   "steps": 389,
+   "max_steps": 8064,
+   "survival": 0.048239087301587304,
+   "n_decisions": 16,
+   "n_actions": 16,
+   "n_overload_steps": 9,
+   "seconds": 0.4
+  },
+  {
+   "chronic": "0835",
+   "steps": 1392,
+   "max_steps": 8064,
+   "survival": 0.17261904761904762,
+   "n_decisions": 134,
+   "n_actions": 123,
+   "n_overload_steps": 8,
+   "seconds": 1.03
+  },
+  {
+   "chronic": "0845",
+   "steps": 978,
+   "max_steps": 8064,
+   "survival": 0.1212797619047619,
+   "n_decisions": 11,
+   "n_actions": 10,
+   "n_overload_steps": 0,
+   "seconds": 0.67
+  },
+  {
+   "chronic": "0855",
+   "steps": 143,
+   "max_steps": 8064,
+   "survival": 0.01773313492063492,
+   "n_decisions": 5,
+   "n_actions": 5,
+   "n_overload_steps": 4,
+   "seconds": 0.1
+  },
+  {
+   "chronic": "0865",
+   "steps": 517,
+   "max_steps": 8064,
+   "survival": 0.06411210317460317,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.34
+  },
+  {
+   "chronic": "0875",
+   "steps": 425,
+   "max_steps": 8064,
+   "survival": 0.052703373015873016,
+   "n_decisions": 17,
+   "n_actions": 17,
+   "n_overload_steps": 7,
+   "seconds": 0.29
+  },
+  {
+   "chronic": "0885",
+   "steps": 1270,
+   "max_steps": 8064,
+   "survival": 0.15749007936507936,
+   "n_decisions": 110,
+   "n_actions": 94,
+   "n_overload_steps": 5,
+   "seconds": 0.89
+  },
+  {
+   "chronic": "0895",
+   "steps": 3030,
+   "max_steps": 8064,
+   "survival": 0.3757440476190476,
+   "n_decisions": 155,
+   "n_actions": 144,
+   "n_overload_steps": 4,
+   "seconds": 2.07
+  },
+  {
+   "chronic": "0905",
+   "steps": 514,
+   "max_steps": 8064,
+   "survival": 0.06374007936507936,
+   "n_decisions": 5,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.35
+  },
+  {
+   "chronic": "0915",
+   "steps": 8063,
+   "max_steps": 8064,
+   "survival": 0.9998759920634921,
+   "n_decisions": 14,
+   "n_actions": 14,
+   "n_overload_steps": 6,
+   "seconds": 5.39
+  },
+  {
+   "chronic": "0925",
+   "steps": 1258,
+   "max_steps": 8064,
+   "survival": 0.15600198412698413,
+   "n_decisions": 28,
+   "n_actions": 25,
+   "n_overload_steps": 2,
+   "seconds": 0.88
+  },
+  {
+   "chronic": "0935",
+   "steps": 388,
+   "max_steps": 8064,
+   "survival": 0.04811507936507937,
+   "n_decisions": 15,
+   "n_actions": 10,
+   "n_overload_steps": 4,
+   "seconds": 0.29
+  },
+  {
+   "chronic": "0945",
+   "steps": 393,
+   "max_steps": 8064,
+   "survival": 0.04873511904761905,
+   "n_decisions": 16,
+   "n_actions": 10,
+   "n_overload_steps": 5,
+   "seconds": 0.39
+  },
+  {
+   "chronic": "0955",
+   "steps": 513,
+   "max_steps": 8064,
+   "survival": 0.06361607142857142,
+   "n_decisions": 3,
+   "n_actions": 3,
+   "n_overload_steps": 2,
+   "seconds": 0.36
+  },
+  {
+   "chronic": "0965",
+   "steps": 796,
+   "max_steps": 8064,
+   "survival": 0.09871031746031746,
+   "n_decisions": 14,
+   "n_actions": 14,
+   "n_overload_steps": 4,
+   "seconds": 0.6
+  },
+  {
+   "chronic": "0975",
+   "steps": 1675,
+   "max_steps": 8064,
+   "survival": 0.20771329365079366,
+   "n_decisions": 16,
+   "n_actions": 12,
+   "n_overload_steps": 6,
+   "seconds": 1.13
+  },
+  {
+   "chronic": "0985",
+   "steps": 381,
+   "max_steps": 8064,
+   "survival": 0.04724702380952381,
+   "n_decisions": 9,
+   "n_actions": 4,
+   "n_overload_steps": 2,
+   "seconds": 0.27
+  },
+  {
+   "chronic": "0995",
+   "steps": 1367,
+   "max_steps": 8064,
+   "survival": 0.16951884920634921,
+   "n_decisions": 8,
+   "n_actions": 8,
+   "n_overload_steps": 1,
+   "seconds": 0.95
+  }
+ ]
+}

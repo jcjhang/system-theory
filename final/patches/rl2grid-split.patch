@@ -1,0 +1,283 @@
+diff --git a/alg/ppo/config.py b/alg/ppo/config.py
+index b3bd60b..4623106 100644
+--- a/alg/ppo/config.py
++++ b/alg/ppo/config.py
+@@ -28,6 +28,8 @@ def get_alg_args() -> Namespace:
+     parser.add_argument("--n-minibatches", type=int, default=4, help="Number of minibatches")
+     parser.add_argument("--max-grad-norm", type=float, default=10, help="Maximum norm for gradient clipping")
+     parser.add_argument("--target-kl", type=float, default=None, help="Target KL divergence threshold")
++    parser.add_argument("--init-critic", type=str2bool, default=False, help="With --init-actor: also load its critic (continue a finished PPO run)")
++    parser.add_argument("--init-actor", type=str, default="", help="Checkpoint whose actor (and obs_rms, if stored) initializes training, e.g. behavior cloning")
+ 
+     parser.add_argument("--norm-adv", type=str2bool, default=True, help="Toggles advantage normalization")
+     parser.add_argument("--clip-coef", type=float, default=0.2, help="Surrogate clip coefficient")
+diff --git a/alg/ppo/core.py b/alg/ppo/core.py
+index d6eac44..3d54f2b 100644
+--- a/alg/ppo/core.py
++++ b/alg/ppo/core.py
+@@ -1,8 +1,9 @@
++import copy
+ from time import time
+ 
+ from .agent import Agent
+ from .config import get_alg_args
+-from common.checkpoint import CheckpointSaver
++from common.checkpoint import CheckpointSaver, get_obs_rms, pool_obs_rms
+ from common.imports import *
+ from common.logger import Logger
+ from env.eval import Evaluator
+@@ -66,6 +67,18 @@ class PPO:
+         logger = Logger(run_name, args) if args.track else None
+         evaluator = Evaluator(args, logger, device)
+ 
++        # Start from a pretrained actor, e.g. behavior cloning (added for our project)
++        if not ckpt.resumed and getattr(args, "init_actor", ""):
++            init = th.load(args.init_actor, map_location=device, weights_only=False)
++            agent.actor.load_state_dict(init['actor'])
++            if getattr(args, 'init_critic', False):
++                agent.critic.load_state_dict(init['critic'])
++            if init.get('obs_rms'):     # the actor expects inputs normalized with these statistics
++                rms = pool_obs_rms(init['obs_rms'])
++                envs.set_attr('obs_rms', rms)
++                evaluator.env.obs_rms = copy.deepcopy(rms)
++            print(f"Initialized actor from {args.init_actor}")
++
+         global_step = 0 if not ckpt.resumed else ckpt.loaded_run['global_step']
+         start_time = start_time
+         next_obs, _ = envs.reset()
+@@ -108,6 +121,11 @@ class PPO:
+                         evaluator.evaluate(global_step, agent)
+                         if args.verbose: print(f"SPS={int(global_step / (time() - start_time))}")
+ 
++                    if getattr(args, "snapshot_freq", 0) and global_step % args.snapshot_freq == 0:
++                        ckpt.set_record(args, agent.actor, agent.critic, global_step, actor_optim, critic_optim, "" if not logger else logger.wb_path, iteration)
++                        ckpt.record['obs_rms'] = get_obs_rms(envs)
++                        ckpt.save(suffix=f"_step{global_step}")
++
+                 # Bootstrap value if not done
+                 with th.no_grad():
+                     advantages = th.zeros_like(rewards).to(device)
+@@ -196,6 +214,7 @@ class PPO:
+         finally:
+             # Save the checkpoint and logger data
+             ckpt.set_record(args, agent.actor, agent.critic, global_step, actor_optim, critic_optim, "" if not logger else logger.wb_path, iteration)
++            ckpt.record['obs_rms'] = get_obs_rms(envs)
+             ckpt.save()
+             if logger: logger.close()
+             envs.close()
+diff --git a/common/checkpoint.py b/common/checkpoint.py
+index 938b2a0..423d14c 100644
+--- a/common/checkpoint.py
++++ b/common/checkpoint.py
+@@ -4,6 +4,24 @@ from dataclasses import dataclass
+ 
+ from .imports import *
+ 
++def get_obs_rms(envs) -> Optional[List[Tuple[np.ndarray, np.ndarray, float]]]:
++    """(mean, var, count) of each training env's NormalizeObservation, or None if obs are not normalized."""
++    try:
++        return [(rms.mean, rms.var, rms.count) for rms in envs.get_attr("obs_rms")]
++    except Exception:
++        return None
++
++def pool_obs_rms(stats: List[Tuple[np.ndarray, np.ndarray, float]]) -> gym.wrappers.normalize.RunningMeanStd:
++    """Pool the (mean, var, count) of several NormalizeObservation wrappers into one RunningMeanStd."""
++    counts = np.array([c for _, _, c in stats], dtype=np.float64)
++    means = np.stack([m for m, _, _ in stats])
++    w = (counts / counts.sum())[:, None]
++    rms = gym.wrappers.normalize.RunningMeanStd(shape=means.shape[1:])
++    rms.mean = (w * means).sum(0)
++    rms.var = (w * (np.stack([v for _, v, _ in stats]) + (means - rms.mean) ** 2)).sum(0)
++    rms.count = counts.sum()
++    return rms
++
+ @dataclass
+ class CheckpointSaver(ABC):
+     """Abstract base class for saving and loading checkpoints.
+@@ -44,10 +62,10 @@ class CheckpointSaver(ABC):
+             'global_step': global_step,
+         }
+ 
+-    def save(self) -> None:
+-        """Save the current record to a checkpoint file."""
++    def save(self, suffix: str = "") -> None:
++        """Save the current record to a checkpoint file (suffix is appended to the run name, e.g. for snapshots)."""
+         th.save(
+-            self.record, self.ckpt_dir + '/' + self.run_name + '.tar'
++            self.record, self.ckpt_dir + '/' + self.run_name + suffix + '.tar'
+         )
+ 
+     @abstractmethod
+diff --git a/env/config.py b/env/config.py
+index 7768299..28cee22 100644
+--- a/env/config.py
++++ b/env/config.py
+@@ -26,8 +26,16 @@ def get_env_args() -> Namespace:
+     parser.add_argument("--norm-obs", type=str2bool, default=True, help="Toggle normalize observations")
+     parser.add_argument("--use-heuristic", type=str2bool, default=False, help="Toggles heuristics for base operations")
+     parser.add_argument("--heuristic-type", type=str, default="idle", choices=["idle", "reconnect"], help="Select the type of heuristic to use: idle or reconnect")
++    parser.add_argument("--action-file", type=str, default="", help="custom .npy of vectorized topology actions (row 0 = do nothing); overrides --difficulty")
++    parser.add_argument("--heuristic-threshold", type=float, default=0.95, help="The agent acts when max rho >= this (original: 0.95)")
++    parser.add_argument("--heuristic-reward", type=str, default="agent", choices=["agent", "macro"], help="agent: reward of the agent's step only (original); macro: also add the discounted reward of the following heuristic steps")
+ 
+     parser.add_argument("--optimize-mem", type=str2bool, default=True, help="Whether to load data chunks upon resets (True), or the whole dataset once (False)")
++    # Fixed chronic split (added for our project): train envs use --train-subset, eval env uses --eval-subset
++    parser.add_argument("--split-file", type=str, default="", help="JSON file with train/val/test chronic names")
++    parser.add_argument("--train-subset", type=str, default="train", help="Split subset used by training envs")
++    parser.add_argument("--eval-subset", type=str, default="val", help="Split subset used by the eval env")
++    parser.add_argument("--snapshot-freq", type=int, default=0, help="Save a checkpoint (with obs normalization stats) every N global steps; 0 = only at the end")
+     parser.add_argument("--constraints-type", type=int, default=0, choices=[0, 1, 2], help="Select the type of constraints to use: no constraints (0), failure constraints (1), overloads constraints (2)")
+ 
+     # Parse the arguments
+diff --git a/env/heuristic.py b/env/heuristic.py
+index 705033f..373f8c4 100644
+--- a/env/heuristic.py
++++ b/env/heuristic.py
+@@ -14,7 +14,8 @@ class GridOp(gym.Wrapper, ABC):
+         init_env (GymEnv): The initial environment to wrap.
+         ep_reward (float): Cumulative reward for the current episode.
+     """
+-    def __init__(self, gym_env, gamma, eval_env: bool = False):
++    def __init__(self, gym_env, gamma, eval_env: bool = False, macro_reward: bool = False,
++                 threshold: float = RHO_SAFETY_THRESHOLD):
+         """
+         Initialize the GridOp class.
+ 
+@@ -25,6 +26,10 @@ class GridOp(gym.Wrapper, ABC):
+         super().__init__(gym_env)  # Initialize the gym.Wrapper part
+         self.eval_env = eval_env
+         self.gamma = gamma
++        # Added for our project: if True, step() also returns the discounted reward of the heuristic steps
++        # that follow the agent's action (otherwise the agent only sees the reward of its own step)
++        self.macro_reward = macro_reward
++        self.threshold = threshold  # added for our project (--heuristic-threshold)
+         self.n_rewards = 1
+ 
+     def set_n_rewards(self, n_rewards: int):
+@@ -39,7 +44,7 @@ class GridOp(gym.Wrapper, ABC):
+     @property
+     def _risk_overflow(self) -> bool:
+         """Check if the maximum rho value exceeds the safety threshold."""
+-        return self.init_env.current_obs.rho.max() >= RHO_SAFETY_THRESHOLD
++        return self.init_env.current_obs.rho.max() >= self.threshold
+ 
+     @property  
+     def _obs(self) -> np.ndarray:
+@@ -61,12 +66,14 @@ class GridOp(gym.Wrapper, ABC):
+         use_heuristic = True
+         heuristic_step = 1
+         done, info = False, {}
++        heuristic_reward = 0.
+         while use_heuristic:
+             g2o_actions = self._get_heuristic_actions()
+             if not g2o_actions: break
+             for g2o_act in g2o_actions:
+                 _, reward, done, info = self.init_env.step(g2o_act)
+                 self.ep_reward += self.gamma**heuristic_step * reward    # Cumulate discounted episode reward over heuristic steps
++                heuristic_reward += self.gamma**heuristic_step * reward
+                 heuristic_step += 1
+                 
+                 if self.eval_env: self.ep_rewards += list(info['rewards'].values())
+@@ -75,7 +82,7 @@ class GridOp(gym.Wrapper, ABC):
+                     use_heuristic = False
+                     break
+ 
+-        return done, info
++        return done, info, heuristic_reward
+ 
+     def step(self, gym_action: Union[int, List[float]]) -> Tuple[np.ndarray, float, bool, bool, Dict]:
+         """Take a step in the environment using the given gym action, then follow the heuristic.
+@@ -91,7 +98,8 @@ class GridOp(gym.Wrapper, ABC):
+         if self.eval_env: self.ep_rewards += list(info['rewards'].values())
+ 
+         if not done and not self._risk_overflow:
+-            done, info = self.apply_actions()
++            done, info, heuristic_reward = self.apply_actions()
++            if self.macro_reward: reward += heuristic_reward
+ 
+         if done: info['episode'] = {'l': [self.init_env.nb_time_step], 'r': [self.ep_reward]}    # Replace the use of RecordEpisodeStatistics
+ 
+@@ -119,7 +127,7 @@ class GridOp(gym.Wrapper, ABC):
+             _, info = super().reset(**kwargs)  # Reset the underlying scenario
+             self.ep_reward = 0.
+             self.ep_rewards = np.zeros(self.n_rewards)
+-            if not self._risk_overflow: done, info = self.apply_actions()
++            if not self._risk_overflow: done, info, _ = self.apply_actions()
+ 
+         if self.eval_env: info['rewards'] = dict(zip(info['rewards'].keys(), self.ep_rewards))
+ 
+diff --git a/env/utils.py b/env/utils.py
+index 7d4d774..c974954 100644
+--- a/env/utils.py
++++ b/env/utils.py
+@@ -16,6 +16,19 @@ from .heuristic import GridOpRecoAndRevertBus, GridOpIdle
+ 
+ from time import time
+ 
++# grid2op 1.11 bug (added for our project): Multifolder.sample_next_chronics stores the chosen chronic's
++# index in subpaths as _prev_cache_id, but reset() treats _prev_cache_id as a position in _order.
++# Without a filter both coincide; with our split filter the next reset picks _order[index % len(_order)],
++# so the 100 val chronics collapse to 10 and part of the train chronics is never sampled.
++_g2o_sample_next_chronics = Multifolder.sample_next_chronics
++
++def _sample_next_chronics_fixed(self, probabilities=None):
++    id_sel = _g2o_sample_next_chronics(self, probabilities)
++    self._prev_cache_id = int(id_sel[0]) - 1
++    return id_sel
++
++Multifolder.sample_next_chronics = _sample_next_chronics_fixed
++
+ # Get the directory of the current module
+ ENV_DIR = os.path.dirname(__file__)
+ 
+@@ -125,6 +138,13 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
+         # Create the cache; otherwise it'll only load the first scenario
+         g2op_env.chronics_handler.reset()
+     
++    # Restrict chronics to a fixed split (added for our project)
++    if getattr(args, 'split_file', ''):
++        with open(args.split_file) as f:
++            allowed = set(json.load(f)[args.eval_subset if eval_env else args.train_subset])
++        g2op_env.chronics_handler.set_filter(lambda path: os.path.basename(path) in allowed)
++        g2op_env.chronics_handler.reset()
++
+     cr = g2op_env.get_reward_instance()  # Initialize the combined reward instance
+     # Per step (cumulative) positive reward for staying alive; reaches 1 at the end of the episode
+     #cr.addReward("IncreasingFlatReward", 
+@@ -169,13 +189,17 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
+ 
+         if action_space is None:
+             # Set the actions space from the loaded list of (vectorized) actions
+-            loaded_action_space = np.load(f"{ENV_DIR}/action_spaces/{env_id}_action_space.npy", allow_pickle=True)
+-
+-            # Increase the action_space size exponentially (from 50) based on difficulty
+-            n_actions = np.geomspace(50, len(loaded_action_space), num=max_difficulty).astype(int)
++            if getattr(args, 'action_file', ''):     # Custom action list (added for our project)
++                action_list = np.load(args.action_file, allow_pickle=True)
++            else:
++                loaded_action_space = np.load(f"{ENV_DIR}/action_spaces/{env_id}_action_space.npy", allow_pickle=True)
++
++                # Increase the action_space size exponentially (from 50) based on difficulty
++                n_actions = np.geomspace(50, len(loaded_action_space), num=max_difficulty).astype(int)
++                action_list = loaded_action_space[:n_actions[difficulty]]
+             gym_env.action_space = DiscreteActSpace(
+                 g2op_env.action_space,
+-                action_list=loaded_action_space[:n_actions[difficulty]]
++                action_list=action_list
+             )
+         else: gym_env.action_space = action_space
+     else:
+@@ -217,9 +241,11 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
+ 
+     if args.use_heuristic: 
+         if args.heuristic_type == 'idle':
+-            gym_env = GridOpIdle(gym_env, args.gamma, eval_env=eval_env)
++            gym_env = GridOpIdle(gym_env, args.gamma, eval_env=eval_env, macro_reward=getattr(args, 'heuristic_reward', 'agent') == 'macro',
++                                    threshold=getattr(args, 'heuristic_threshold', 0.95))
+         else:
+-            gym_env = GridOpRecoAndRevertBus(gym_env, args.gamma, eval_env=eval_env)
++            gym_env = GridOpRecoAndRevertBus(gym_env, args.gamma, eval_env=eval_env, macro_reward=getattr(args, 'heuristic_reward', 'agent') == 'macro',
++                                    threshold=getattr(args, 'heuristic_threshold', 0.95))
+     else: gym_env = gym.wrappers.RecordEpisodeStatistics(gym_env)            
+ 
+     if args.norm_obs: gym_env = NormalizeObservation(gym_env)

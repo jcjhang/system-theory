@@ -5,6 +5,7 @@ Agents
   reconnect : reconnects a disconnected line as soon as its cooldown allows
   greedy    : reconnect when safe; when max(rho) >= threshold, simulate every action
               in the RL2Grid action list and play the one with the lowest max(rho)
+              (--redispatch K: if that is still >= threshold, add up to K greedy redispatch moves)
   n1greedy  : greedy, plus a preventive check every --n1-period safe steps: simulate the loss
               of each line the opponent can attack; if some loss overloads or splits the grid,
               play the action with the best worst-case max(rho) over those losses
@@ -73,7 +74,85 @@ def greedy_action(obs, env):
         m = float(sim_obs.rho.max())
         if m < best_rho:
             best, best_rho = act, m
+    if ARGS.redispatch and best_rho >= ARGS.threshold:
+        best, best_rho, k, _ = greedy_redispatch(obs, env, best, best_rho, ARGS.threshold, ARGS.redispatch)
+        n_sim += k
     return best, n_sim
+
+
+def sim_max_rho(obs, act):
+    """(simulated max rho of act, number of simulations); a game over or an illegal action counts as infinity."""
+    sim_obs, _, sim_done, sim_info = obs.simulate(act)
+    if sim_done or sim_info.get("is_illegal", False) or sim_info.get("exception"):
+        return np.inf, 1
+    return float(sim_obs.rho.max()), 1
+
+
+def _greedy_moves(obs, act, rho, stop, rounds, moves, score):
+    """Greedy: up to `rounds` rounds, each adds to act the move (from moves: generator id -> candidate actions) with
+    the lowest score, if it improves on the current one; at most one move per generator; stops below `stop`.
+    Returns (action, score, number of simulations, number of moves added)."""
+    score = score or (lambda a: sim_max_rho(obs, a))
+    n_sim, moved = 0, set()
+    for _ in range(rounds):
+        best = None
+        for g, cands in moves.items():
+            if g in moved:
+                continue
+            for c in cands:
+                cand = act + c
+                m, k = score(cand)
+                n_sim += k
+                if m < rho - 1e-4 and (best is None or m < best[1]):
+                    best = (cand, m, g)
+        if best is None:
+            break
+        act, rho, g = best
+        moved.add(g)
+        if rho < stop:
+            break
+    return act, rho, n_sim, len(moved)
+
+
+def greedy_redispatch(obs, env, act, rho, stop, rounds, fractions=(1.0, 0.5), score=None):
+    """Greedy redispatch on top of act: up to `rounds` rounds, each adds the single generator move (up or down by a
+    fraction of its ramp, within its limits) that lowers the score the most (default: simulated max rho); stops
+    once below `stop`. Returns (action, score, number of simulations, number of moves added)."""
+    moves = {}
+    for g in np.flatnonzero(env.gen_redispatchable):
+        # room left for the target dispatch (redispatch is a change of target_dispatch)
+        up = min(env.gen_max_ramp_up[g], env.gen_pmax[g] - obs.gen_p[g])
+        down = min(env.gen_max_ramp_down[g], obs.gen_p[g] - env.gen_pmin[g])
+        moves[int(g)] = [env.action_space({"redispatch": [(int(g), float(d))]})
+                         for frac in fractions for d in (frac * up, -frac * down) if abs(d) >= 1e-3]
+    return _greedy_moves(obs, act, rho, stop, rounds, moves, score)
+
+
+def greedy_curtail(obs, env, act, rho, stop, rounds, fractions=(0.25, 0.5), margin_share=0.5):
+    """Greedy curtailment on top of act: up to `rounds` rounds, each lowers the output of one producing renewable
+    generator (the move that lowers the simulated max rho the most). Needs an env with curtailment (l2rpn_icaps_2021).
+
+    The curtailed power must be made up by the dispatchable generators within one step, and Grid2Op ends the episode if
+    their ramps cannot (InvalidRedispatching; obs.simulate does not always catch it, experiments.md E23). So each cut is
+    a fraction of `margin_share` times their remaining upward room (min(ramp up, pmax - p), summed), and the total cut
+    of all rounds stays within that share. Returns (action, simulated max rho, number of simulations, moves added)."""
+    if not env.action_space.supports_type("curtail"):
+        return act, rho, 0, 0
+    disp = env.gen_redispatchable
+    room = float(np.sum(np.minimum(env.gen_max_ramp_up[disp], env.gen_pmax[disp] - obs.gen_p[disp]).clip(min=0)))
+    budget = margin_share * room
+    if budget < 1.0:
+        return act, rho, 0, 0
+    moves = {}
+    for g in np.flatnonzero(env.gen_renewable & (obs.gen_p > 1.0)):
+        moves[int(g)] = []
+        for frac in fractions:
+            cut = min(frac * budget, obs.gen_p[g])
+            if cut >= 1.0:
+                ratio = max(0.0, float(obs.gen_p[g] - cut) / float(env.gen_pmax[g]))
+                moves[int(g)].append(env.action_space({"curtail": [(int(g), ratio)]}))
+    # rounds share the budget: with the fractions above, two rounds use at most the whole share
+    return _greedy_moves(obs, act, rho, stop, min(rounds, 2), moves, None)
 
 
 def worst_case_rho(obs, env, act):
@@ -162,6 +241,7 @@ def main():
     ap.add_argument("--action-file", default="")
     ap.add_argument("--n-actions", type=int, default=50)
     ap.add_argument("--threshold", type=float, default=0.95)
+    ap.add_argument("--redispatch", type=int, default=0, help="greedy: add up to n redispatch moves if no action is safe")
     ap.add_argument("--n1-period", type=int, default=12, help="n1greedy: steps between preventive checks")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default="")
@@ -180,6 +260,7 @@ def main():
         "n_chronics": len(results),
         "n_actions_in_set": args.n_actions if args.agent in ("greedy", "n1greedy") else 0,
         "n1_period": args.n1_period if args.agent == "n1greedy" else None,
+        "redispatch": args.redispatch,
         "mean_survival": float(surv.mean()),
         "ci95": float(1.96 * surv.std(ddof=1) / np.sqrt(len(surv))) if len(surv) > 1 else 0.0,
         "full_completion_rate": float((surv >= 0.999).mean()),
@@ -189,7 +270,8 @@ def main():
         "wall_seconds": round(time.perf_counter() - t0, 1),
     }
     print(json.dumps(summary, indent=1))
-    out = args.out or f"../results/baseline_{args.agent}_{os.path.basename(args.split).split(chr(46))[0]}_{args.subset}.json"
+    agent = args.agent + (f"_rd{args.redispatch}" if args.redispatch else "")
+    out = args.out or f"../results/baseline_{agent}_{os.path.basename(args.split).removesuffix('.json')}_{args.subset}.json"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     json.dump({"summary": summary, "per_chronic": results}, open(out, "w"), indent=1)
     print("saved", out)

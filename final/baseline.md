@@ -9,6 +9,7 @@
 1. **主要比較環境是 bus36（`bus36-MO-v0`）**，bus14 只用來除錯和快速驗證。
 2. **所有成績都用 `scripts/evaluate.py`（或 `scripts/baselines.py`）在 test 切分的 58 個劇本上算**，不能引用訓練 log 裡的數字。
 3. 每個方法**至少 3 個 seed**，報告平均存活率 ± 95% 信賴區間，並且和第 4 節的參考數字比較。
+4. **分兩條賽道報告**：A. 只改接法；B. 接法 + redispatch（調整發電機出力）。B 的成績只能跟同樣加了 redispatch 的方法比，而且要附 redispatch 成本（見 3.3）。
 
 ## 1. 共同設定
 
@@ -80,6 +81,9 @@ $PY gen_bc_data.py --env-id bus36-MO-v0 --split $S --subset test --workers 12 --
     --action-file ../data/bus36_asprin208_rl.npy --threshold 0.85 --out ../data/expert_bus36MO_asprin208_reco_thr0.85_test.npz
 #   → 成績看最後印出的 expert_mean_survival
 
+# MILP：每個變電站解一次 DC 潮流的 MILP（選 bus 1 / bus 2），最好的 3 個接法再用 AC 試算檢查
+$PY milp_baseline.py --split $S --subset test --threshold 0.95 --n-verify 3 --workers 8
+
 # RTE 的專家系統 ExpertAgent（要用另一個 conda env）
 ~/miniconda3/envs/rl2grid-expert/bin/python expert_agent_eval.py --split $S --subset test --grid IEEE118_R2 --workers 12
 ```
@@ -121,9 +125,15 @@ S=../splits/bus36-MO-v0.json
 $PY evaluate.py --ckpt $CK --split $S --subset test --workers 8
 # (b) policy 排序 + 依序模擬、夠安全就停（目前最好的用法）
 $PY evaluate.py --ckpt $CK --split $S --subset test --workers 8 --topk 209 --stop-rho 0.9
+# (c) 賽道 B：再加上 redispatch 備案（清單裡沒有夠安全的接法時，最多調整 2 台發電機）
+$PY evaluate.py --ckpt $CK --split $S --subset test --workers 8 --topk 209 --stop-rho 0.9 --redispatch 2
 # 學習曲線：每個 snapshot 都在 test 上評估（已評估過的會跳過）
 ./eval_snapshots.sh <run 名稱> $S
 ```
+
+- **賽道 B 的 baseline 也要加 redispatch**，才公平：`baselines.py --agent greedy ... --redispatch 2`、`milp_baseline.py ... --redispatch 2`。三支腳本共用同一個 `baselines.greedy_redispatch`。
+  - 注意：`baselines.py` 的控制流程沒有「把變電站改回預設接法」，比 `evaluate.py` 弱很多（E15）。要在同一個控制流程下比 Greedy，用 `evaluate.py --list-order --topk <N+1>`（照清單順序，選模擬後 max rho 最低的）。
+- 結果 JSON 的 `summary` 裡有 `redispatch_mwh_per_day`（每撐一天的調整量）和 `redispatch_cost_per_day`（調整量 × 各發電機單位成本，往上往下都算）。賽道 B 要一起報告。
 
 - `--rho-threshold`（出手門檻）預設用 checkpoint 訓練時的 `--heuristic-threshold`，沒有的話是 0.95。要另外比較時可以手動指定。
 - `--topk k`：模擬 policy 排名前 k 的動作。只加 `--topk` 時選模擬後 max rho 最低的；加上 `--stop-rho r` 時，照排序第一個模擬後 max rho < r 的動作就直接用。
@@ -156,16 +166,19 @@ $PY evaluate.py --ckpt $CK --split $S --subset test --workers 8 --topk 209 --sto
 | Greedy，AsprinChina 208 動作（`baselines.py`） | 0.202 ± 0.046 | 還沒跑 | 2.2 | `baseline_greedy_asprin208_bus36-MO-v0_test.json` |
 | **專家**：Greedy-208 + reconnect 啟發式（`gen_bc_data.py`） | **0.258** | **0.361** | 約 5 / 13.8 | E10、E13 |
 | ExpertAgent（RTE 專家系統） | 0.245 ± 0.080 | 還沒跑 | — | `baseline_expertagent_*.json` |
+| **MILP**：每個變電站解 DC 潮流 MILP，前 3 名用 AC 驗證（`milp_baseline.py`） | **0.262** ± 0.082 | 0.295 ± 0.087 | **0.08** / 0.22 | `baseline_milp_v3_thr*_bus36-MO-v0_test.json`、E14 |
 | PPO + idle，RL2Grid 50 動作（126 萬步） | 0.061 | — | 0 | E3 |
-| **PPO + 208 動作 + reconnect，原版 reward**（100 萬步，seed 0） | 0.198 | — | 0 | E11 |
-| **PPO + 208 動作 + reconnect，macro reward**（100 萬步，seed 0） | **0.228** ± 0.079 | 0.231（門檻 0.9） | 0 | E11 |
-| 同上 + 依序模擬、夠安全就停（`--topk 209 --stop-rho 0.9`） | 0.272 | **0.402** | 2.7 / 3.2 | E13 |
+| **PPO + 208 動作 + reconnect，原版 reward**（100 萬步，seed 0 / 1） | 0.198 / 0.117 | — | 0 | E11 |
+| **PPO + 208 動作 + reconnect，macro reward**（100 萬步，seed 0 / 1 / 2） | **0.228 / 0.163 / 0.149**（平均 0.180） | 0.231（seed 0，門檻 0.9） | 0 | E11 |
+| 同上 + 依序模擬、夠安全就停（`--topk 209 --stop-rho 0.9`） | 0.272 / 0.252 / 0.282（平均 0.269） | **0.402 / 0.412 / 0.432（平均 0.415）** | 2.7 / 3.0 | E13、E15 |
+| PPO macro，**用門檻 0.85 訓練**（seed 0）；加上依序模擬 | 0.186（不模擬）| 0.383 | 0 / 2.8 | E13 |
 | BC（模仿專家，3 個 seed 平均） | 0.162 | — | 0 | E10 |
 | BC + 依序模擬、夠安全就停（3 個 seed 平均） | 0.281 | 0.351 | 2.7 / 3.3 | E10、E13 |
 | 論文 RL2Grid Table 2（參考） | idle 0.03；PPO + idle 0.17；PPO + R 0.29 | — | — | 用 RL2Grid 原本的 50 動作、原版 reward |
 
 注意：
-- 上面的 PPO 都是**用門檻 0.95 訓練**的。用 0.85 訓練的 PPO 還在 Mercury 上排隊（plan.md F3），出來之後會補上。
+- 除了特別註明的那一列，上面的 PPO 都是**用門檻 0.95 訓練**的。用 0.85 訓練並沒有比較好。
+- 出手門檻 0.85 和停止門檻 0.9 已經在 val 上確認過是最好的組合（E15）。
 - 只有 1 個 seed 的數字，CI 大約 ±0.08，差距小於這個就不能說誰比較好。
 
 參考 checkpoint（在 Mercury 的 `RL2Grid/checkpoint/`）：
@@ -175,6 +188,17 @@ $PY evaluate.py --ckpt $CK --split $S --subset test --workers 8 --topk 209 --sto
 | `final_final_PPO_bus36-MO-v0_T_0_0_H___1795869322_45222.tar` | PPO macro，100 萬步（test 0.228） |
 | `final_final_PPO_bus36-MO-v0_T_0_0_H___1795869302_40898.tar` | PPO 原版，100 萬步（test 0.198） |
 | `BC_bus36MO_asprin208_reco_e10.tar`（另有 `_s1`、`_s2`） | BC，模仿 0.95 的專家 |
+
+### 4.1.1 其他 bus36 task（模型都在 bus36-MO-v0 上訓練，見 E16）
+
+| 方法 | bus36-MO-v1（60 個 test 劇本） | bus36-M（288 個 test 劇本） |
+|---|---|---|
+| Do-Nothing / Reconnect | 0.083 / 0.173 | 0.259 / 0.385 |
+| 專家，門檻 0.95 / 0.85 | 0.373 / 0.375 | （跑中） |
+| MILP，門檻 0.85 | 0.367 | （跑中） |
+| PPO macro（seed 1）+ 依序模擬，門檻 0.85 | **0.423** | **0.732** |
+
+評估其他 task 時要加上 `--env-id <task>`；bus36-MO-v1 還要加 `--action-file data/bus36_asprin208_rl_icaps.npy`（`convert_action_list.py` 轉出來的）。
 
 ### 4.2 bus14（101 個 test 劇本，只當除錯和快速驗證用）
 
@@ -214,4 +238,5 @@ $PY evaluate.py --ckpt $CK --split $S --subset test --workers 8 --topk 209 --sto
 - [ ] 至少 3 個 seed（`--seed 0/1/2`）。同設定不同 seed 可以差很多：bus14 原版 PPO 是 0.475 vs 0.826。
 - [ ] 報告時寫清楚出手門檻（0.95 或 0.85）。這個設定對成績的影響比大部分演算法改良都大。
 - [ ] 環境、動作清單、reward、評估腳本**不要私下改**；要改就全組一起改，並更新這份文件。
-- 還沒有的指標：L2RPN 官方分數、營運成本（`overview.md` §6.3 列為待做）。
+- [ ] 寫清楚是賽道 A（只改接法）還是賽道 B（加 redispatch）。B 的成績不能跟 RL2Grid 論文（只改接法）的數字比。
+- 還沒有的指標：L2RPN 官方分數、完整的營運成本（目前只有 redispatch 的部分，`overview.md` §6.3）。

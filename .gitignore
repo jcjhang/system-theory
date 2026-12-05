@@ -5,3 +5,8 @@
 
 # Python cache
 __pycache__/
+
+# Lab6 CH6: local-only artifacts (upstream clone, experiment logs, listening copies)
+lab/Lab6_CH6_HW/RLHF_CH6_LAB_auto_midi_satb_composer/
+lab/Lab6_CH6_HW/retry/
+lab/Lab6_CH6_HW/listen/

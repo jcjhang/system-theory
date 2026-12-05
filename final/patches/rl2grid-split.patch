@@ -109,14 +109,18 @@ index 938b2a0..423d14c 100644
  
      @abstractmethod
 diff --git a/env/config.py b/env/config.py
-index 7768299..28cee22 100644
+index 7768299..96a7a52 100644
 --- a/env/config.py
 +++ b/env/config.py
-@@ -26,8 +26,16 @@ def get_env_args() -> Namespace:
+@@ -26,8 +26,20 @@ def get_env_args() -> Namespace:
      parser.add_argument("--norm-obs", type=str2bool, default=True, help="Toggle normalize observations")
      parser.add_argument("--use-heuristic", type=str2bool, default=False, help="Toggles heuristics for base operations")
      parser.add_argument("--heuristic-type", type=str, default="idle", choices=["idle", "reconnect"], help="Select the type of heuristic to use: idle or reconnect")
 +    parser.add_argument("--action-file", type=str, default="", help="custom .npy of vectorized topology actions (row 0 = do nothing); overrides --difficulty")
++    parser.add_argument("--shield", type=str2bool, default=False, help="Simulation shield on the agent's actions (shielded RL)")
++    parser.add_argument("--shield-rho", type=float, default=0.9, help="Shield: an action is safe if its simulated max rho is below this")
++    parser.add_argument("--shield-k", type=int, default=30, help="Shield: random alternative actions tried when the agent's is unsafe")
++    parser.add_argument("--shield-penalty", type=float, default=1.0, help="Shield: reward penalty when the shield replaces the agent's action")
 +    parser.add_argument("--heuristic-threshold", type=float, default=0.95, help="The agent acts when max rho >= this (original: 0.95)")
 +    parser.add_argument("--heuristic-reward", type=str, default="agent", choices=["agent", "macro"], help="agent: reward of the agent's step only (original); macro: also add the discounted reward of the following heuristic steps")
  
@@ -130,20 +134,26 @@ index 7768299..28cee22 100644
  
      # Parse the arguments
 diff --git a/env/heuristic.py b/env/heuristic.py
-index 705033f..373f8c4 100644
+index 705033f..01449a4 100644
 --- a/env/heuristic.py
 +++ b/env/heuristic.py
-@@ -14,7 +14,8 @@ class GridOp(gym.Wrapper, ABC):
+@@ -1,3 +1,4 @@
++import numpy as np
+ from abc import ABC, abstractmethod
+ from common.imports import *
+ 
+@@ -14,7 +15,9 @@ class GridOp(gym.Wrapper, ABC):
          init_env (GymEnv): The initial environment to wrap.
          ep_reward (float): Cumulative reward for the current episode.
      """
 -    def __init__(self, gym_env, gamma, eval_env: bool = False):
 +    def __init__(self, gym_env, gamma, eval_env: bool = False, macro_reward: bool = False,
-+                 threshold: float = RHO_SAFETY_THRESHOLD):
++                 threshold: float = RHO_SAFETY_THRESHOLD, shield: bool = False, shield_rho: float = 0.9,
++                 shield_k: int = 30, shield_penalty: float = 1.0):
          """
          Initialize the GridOp class.
  
-@@ -25,6 +26,10 @@ class GridOp(gym.Wrapper, ABC):
+@@ -25,6 +28,13 @@ class GridOp(gym.Wrapper, ABC):
          super().__init__(gym_env)  # Initialize the gym.Wrapper part
          self.eval_env = eval_env
          self.gamma = gamma
@@ -151,10 +161,13 @@ index 705033f..373f8c4 100644
 +        # that follow the agent's action (otherwise the agent only sees the reward of its own step)
 +        self.macro_reward = macro_reward
 +        self.threshold = threshold  # added for our project (--heuristic-threshold)
++        # simulation shield (--shield, added for our project)
++        self.shield, self.shield_rho, self.shield_k, self.shield_penalty = shield, shield_rho, shield_k, shield_penalty
++        self.shield_rng = np.random.default_rng()
          self.n_rewards = 1
  
      def set_n_rewards(self, n_rewards: int):
-@@ -39,7 +44,7 @@ class GridOp(gym.Wrapper, ABC):
+@@ -39,7 +49,7 @@ class GridOp(gym.Wrapper, ABC):
      @property
      def _risk_overflow(self) -> bool:
          """Check if the maximum rho value exceeds the safety threshold."""
@@ -163,7 +176,7 @@ index 705033f..373f8c4 100644
  
      @property  
      def _obs(self) -> np.ndarray:
-@@ -61,12 +66,14 @@ class GridOp(gym.Wrapper, ABC):
+@@ -61,12 +71,14 @@ class GridOp(gym.Wrapper, ABC):
          use_heuristic = True
          heuristic_step = 1
          done, info = False, {}
@@ -178,7 +191,7 @@ index 705033f..373f8c4 100644
                  heuristic_step += 1
                  
                  if self.eval_env: self.ep_rewards += list(info['rewards'].values())
-@@ -75,7 +82,7 @@ class GridOp(gym.Wrapper, ABC):
+@@ -75,7 +87,7 @@ class GridOp(gym.Wrapper, ABC):
                      use_heuristic = False
                      break
  
@@ -187,7 +200,19 @@ index 705033f..373f8c4 100644
  
      def step(self, gym_action: Union[int, List[float]]) -> Tuple[np.ndarray, float, bool, bool, Dict]:
          """Take a step in the environment using the given gym action, then follow the heuristic.
-@@ -91,7 +98,8 @@ class GridOp(gym.Wrapper, ABC):
+@@ -86,12 +98,19 @@ class GridOp(gym.Wrapper, ABC):
+         Returns:
+             A tuple containing the observation, reward, done flag, truncation flag, and additional info.
+         """
+-        _, reward, done, info = self.init_env.step(self.action_space.from_gym(gym_action))
++        g2o_action, shielded = self.action_space.from_gym(gym_action), False
++        if self.shield:
++            g2o_action, shielded = self._shield(g2o_action)
++        _, reward, done, info = self.init_env.step(g2o_action)
++        if shielded:
++            reward -= self.shield_penalty
++            info['shielded'] = True
+         self.ep_reward += reward
          if self.eval_env: self.ep_rewards += list(info['rewards'].values())
  
          if not done and not self._risk_overflow:
@@ -197,7 +222,38 @@ index 705033f..373f8c4 100644
  
          if done: info['episode'] = {'l': [self.init_env.nb_time_step], 'r': [self.ep_reward]}    # Replace the use of RecordEpisodeStatistics
  
-@@ -119,7 +127,7 @@ class GridOp(gym.Wrapper, ABC):
+@@ -105,6 +124,30 @@ class GridOp(gym.Wrapper, ABC):
+             info    
+         )
+     
++    def _shield(self, g2o_action):
++        """Return (action to play, whether the shield replaced the agent's action)."""
++        obs = self._obs
++
++        def sim_rho(act):
++            sim_obs, _, sim_done, sim_info = obs.simulate(act)
++            bad = sim_done or sim_info.get('is_illegal', False) or sim_info.get('exception')
++            return np.inf if bad else float(sim_obs.rho.max())
++
++        best_rho = sim_rho(g2o_action)
++        if best_rho < self.shield_rho:
++            return g2o_action, False
++        best = g2o_action
++        n = self.action_space.n
++        order = [0] + list(self.shield_rng.choice(np.arange(1, n), size=min(self.shield_k, n - 1), replace=False))
++        for i in order:
++            act = self.action_space.from_gym(int(i))
++            m = sim_rho(act)
++            if m < best_rho:
++                best, best_rho = act, m
++            if m < self.shield_rho:
++                break
++        return best, best is not g2o_action
++
+     def reset(self, **kwargs) -> Tuple[np.ndarray, Dict]:
+         """Reset the environment.
+ 
+@@ -119,7 +162,7 @@ class GridOp(gym.Wrapper, ABC):
              _, info = super().reset(**kwargs)  # Reset the underlying scenario
              self.ep_reward = 0.
              self.ep_rewards = np.zeros(self.n_rewards)
@@ -207,7 +263,7 @@ index 705033f..373f8c4 100644
          if self.eval_env: info['rewards'] = dict(zip(info['rewards'].keys(), self.ep_rewards))
  
 diff --git a/env/utils.py b/env/utils.py
-index 7d4d774..c974954 100644
+index 7d4d774..46dadeb 100644
 --- a/env/utils.py
 +++ b/env/utils.py
 @@ -16,6 +16,19 @@ from .heuristic import GridOpRecoAndRevertBus, GridOpIdle
@@ -244,6 +300,15 @@ index 7d4d774..c974954 100644
      cr = g2op_env.get_reward_instance()  # Initialize the combined reward instance
      # Per step (cumulative) positive reward for staying alive; reaches 1 at the end of the episode
      #cr.addReward("IncreasingFlatReward", 
+@@ -145,7 +165,7 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
+         quit()
+     
+     # Create the Gymnasium wrapper with with_forecast=True; otherwise g2o deliberately drops the observation forecast env, and obs.get_simulator() fails.
+-    gym_env = GymEnv(g2op_env, shuffle_chronics=True, with_forecast=False)  # Wrap the grid2op environment in a GymEnv
++    gym_env = GymEnv(g2op_env, shuffle_chronics=True, with_forecast=bool(getattr(args, 'shield', False)))  # the shield simulates  # Wrap the grid2op environment in a GymEnv
+     gym_env.action_space.close()
+     
+     # Making sure we can act on 1 sub / line status at the same step
 @@ -169,13 +189,17 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
  
          if action_space is None:
@@ -267,17 +332,21 @@ index 7d4d774..c974954 100644
              )
          else: gym_env.action_space = action_space
      else:
-@@ -217,9 +241,11 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
+@@ -217,9 +241,15 @@ def auxiliary_make_env(args: Dict[str, Any], resume_run: bool = False, idx: int
  
      if args.use_heuristic: 
          if args.heuristic_type == 'idle':
 -            gym_env = GridOpIdle(gym_env, args.gamma, eval_env=eval_env)
 +            gym_env = GridOpIdle(gym_env, args.gamma, eval_env=eval_env, macro_reward=getattr(args, 'heuristic_reward', 'agent') == 'macro',
-+                                    threshold=getattr(args, 'heuristic_threshold', 0.95))
++                                    threshold=getattr(args, 'heuristic_threshold', 0.95),
++                                    shield=getattr(args, 'shield', False), shield_rho=getattr(args, 'shield_rho', 0.9),
++                                    shield_k=getattr(args, 'shield_k', 30), shield_penalty=getattr(args, 'shield_penalty', 1.0))
          else:
 -            gym_env = GridOpRecoAndRevertBus(gym_env, args.gamma, eval_env=eval_env)
 +            gym_env = GridOpRecoAndRevertBus(gym_env, args.gamma, eval_env=eval_env, macro_reward=getattr(args, 'heuristic_reward', 'agent') == 'macro',
-+                                    threshold=getattr(args, 'heuristic_threshold', 0.95))
++                                    threshold=getattr(args, 'heuristic_threshold', 0.95),
++                                    shield=getattr(args, 'shield', False), shield_rho=getattr(args, 'shield_rho', 0.9),
++                                    shield_k=getattr(args, 'shield_k', 30), shield_penalty=getattr(args, 'shield_penalty', 1.0))
      else: gym_env = gym.wrappers.RecordEpisodeStatistics(gym_env)            
  
      if args.norm_obs: gym_env = NormalizeObservation(gym_env)

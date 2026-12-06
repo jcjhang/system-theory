@@ -60,7 +60,8 @@ class Policy:
                  hybrid_subs=0, hybrid_mode="milp", milp_min_lines=1, milp_move_cost=1e-3, redispatch=0,
                  redispatch_steps=(1.0, 0.5), redispatch_revert=False, no_topology=False,
                  list_order=False, curtail=0, prev_redispatch=0, prev_period=12, prev_above=0.7, prev_gain=0.02,
-                 prev_n1=1, g2o_env=""):
+                 prev_n1=1, g2o_env="", cf_model="", cf_k=8, cf_when="always", attack_k=0,
+                 mpc="", mpc_horizon=6, mpc_period=3, mpc_above=0.7, mpc_objective="total"):
         th.set_num_threads(1)
         ckpt = th.load(ckpt_path, map_location="cpu", weights_only=False)
         self.args = ckpt["args"]
@@ -83,6 +84,24 @@ class Policy:
         # preventive redispatch in safe states (--prev-redispatch): lower the loading the opponent could exploit
         self.prev_redispatch, self.prev_period, self.prev_above = prev_redispatch, prev_period, prev_above
         self.prev_gain, self.prev_n1 = prev_gain, prev_n1
+        # --cf-model: long-term safety model (train_cf_model.py) picks among the first cf_k safe actions
+        self.cf = None
+        if cf_model:
+            from train_cf_model import build
+            cf = th.load(cf_model, map_location="cpu", weights_only=False)
+            net = build(len(cf["mu"]), cf["hidden"])
+            net.load_state_dict(cf["state_dict"])
+            net.eval()
+            self.cf = (net, cf["mu"], cf["sd"])
+            self.value_select = cf_k
+        self.cf_when = cf_when  # "lines_out": only while some line is disconnected (like the model's training states)
+        # --attack-k: among the first attack_k safe actions, play the lowest expected max rho after the opponent's attack
+        self.attack_k = attack_k
+        if attack_k:
+            self.value_select = attack_k
+        # --mpc: model predictive redispatch (mpc_redispatch.py) in safe states and/or as the fallback
+        self.mpc_mode, self.mpc_period, self.mpc_above = mpc, mpc_period, mpc_above
+        self.mpc, self.mpc_horizon, self.mpc_objective = mpc, mpc_horizon, mpc_objective  # controller set once the env exists
         self.milp = None  # created on first use (milp_baseline imports this module)
         assert self.args.action_type == "topology", "only discrete topology checkpoints are supported"
         self.args.split_file = ""  # we pick chronics ourselves
@@ -99,6 +118,11 @@ class Policy:
         # g2o_env: a dataset folder to play instead (e.g. one mix of bus118's MultiMix, as named in the split file)
         self.env = make_env(g2o_env or load_config(self.args.env_config_path)["environments"][self.args.env_id]["grid2op_id"])
         self.actions = [self.env.action_space.from_vect(a.to_vect()) for a in act_space.converter.all_actions]
+        if self.mpc:
+            from mpc_redispatch import MPCRedispatch
+            self.mpc = MPCRedispatch(self.env, horizon=self.mpc_horizon, objective=self.mpc_objective)
+        else:
+            self.mpc = None
         # substation changed by each action (-1: do-nothing, line actions or several substations), for --hybrid-subs
         self.action_sub = []
         for a in self.actions:
@@ -232,6 +256,9 @@ class Policy:
         # --stop-rho-lines-out: a stricter (or looser) stop threshold while some line is disconnected (attack, trip)
         stop = self.stop_rho_lines_out if self.stop_rho_lines_out and not obs.line_status.all() else self.stop_rho
         self.last_sims = []  # (action index, simulated max rho) of every simulated action, for gen_selfimit_data.py
+        n_select = self.value_select
+        if self.cf is not None and self.cf_when == "lines_out" and obs.line_status.all():
+            n_select = 0  # model off: first safe action, as usual
         for i in ranked[: self.topk]:
             sim_obs, _, sim_done, sim_info = obs.simulate(self.actions[i])
             n_sim += 1
@@ -242,10 +269,10 @@ class Policy:
             self.last_sims.append((int(i), m))
             if m < best_rho:
                 best, best_rho = i, m
-            if m < stop and self.value_select:
-                # collect the first value_select safe actions, then play the one the critic values most
-                safe.append((i, sim_obs))
-                if len(safe) >= self.value_select:
+            if m < stop and n_select:
+                # collect the first n_select safe actions, then play the best one (critic, --cf-model, --attack-k)
+                safe.append((i, sim_obs, m))
+                if len(safe) >= n_select:
                     break
             elif m < stop and self.n1_k:
                 # among the actions that are safe now, prefer the first one (policy order) that also survives
@@ -262,10 +289,23 @@ class Policy:
                     break
             elif m < stop:  # early stop: first action in policy order that is safe enough
                 break
-        if len(safe) > 1:
+        if len(safe) > 1 and self.attack_k:
+            risks = []
+            for i, _, _ in safe:
+                r, k = self.attack_expected_rho(obs, self.actions[i])
+                risks.append(r)
+                n_sim += k
+            best = safe[int(np.argmin(risks))][0]
+        elif len(safe) > 1 and self.cf is not None:  # long-term safety model (same features as gen_counterfactual.py)
+            net, mu, sd = self.cf
+            feats = np.stack([np.append(self.obs_space.to_gym(o).astype(np.float32), m) for _, o, m in safe])
+            with th.no_grad():
+                values = net(th.as_tensor((feats - mu) / sd, dtype=th.float32)).numpy().ravel()
+            best = safe[int(np.argmax(values))][0]
+        elif len(safe) > 1:
             with th.no_grad():
                 z = np.stack([(self.obs_space.to_gym(o).astype(np.float64) - self.rms.mean) / np.sqrt(self.rms.var + NORM_EPS)
-                              for _, o in safe])
+                              for _, o, _ in safe])
                 values = self.agent.critic(th.as_tensor(z, dtype=th.float32)).numpy().ravel()
             best = safe[int(np.argmax(values))][0]
         best_act, self.last_index = self.actions[best], int(best)  # index in the action list (-1: MILP action)
@@ -283,6 +323,14 @@ class Policy:
                 m = float(sim_obs.rho.max())
                 if m < best_rho:
                     best_act, best_rho, self.last_index = act, m, -1
+        if self.mpc is not None and self.mpc_mode in ("fallback", "both") and best_rho >= (stop or self.rho_threshold):
+            mact, k, _ = self.mpc.plan(obs)
+            n_sim += k
+            if mact is not None:
+                m, k = sim_max_rho(obs, best_act + mact)
+                n_sim += k
+                if m < best_rho:
+                    best_act, best_rho, self.last_index = best_act + mact, m, -2
         if self.redispatch and best_rho >= (stop or self.rho_threshold):
             best_act, best_rho, k = self.add_redispatch(obs, best_act, best_rho, stop or self.rho_threshold)
             n_sim += k
@@ -341,6 +389,30 @@ class Policy:
         bad = sim_done or sim_info.get("is_illegal", False) or sim_info.get("exception")
         return (None if bad or sim_obs.rho.max() >= self.rho_threshold else act), 1
 
+
+    def attack_expected_rho(self, obs, act, diverged=10.0):
+        """Expected max rho right after the opponent's next attack, if act is played: the opponent picks a connected
+        attackable line with probability proportional to its rho / rho_normalization (grid2op WeightedRandomOpponent);
+        a diverging power flow counts as `diverged`. Returns (expected max rho, number of simulations)."""
+        opp = getattr(self.env, "_opponent", None)
+        lines = np.array(getattr(opp, "_lines_ids", []), dtype=int)
+        if lines.size == 0:
+            return 0.0, 0
+        after = obs.get_simulator().predict(act)
+        if not after.converged:
+            return diverged, 1
+        cur = after.current_obs
+        on = cur.line_status[lines]
+        norm = np.asarray(getattr(opp, "_rho_normalization", np.ones(len(lines))), dtype=float)
+        w = cur.rho[lines][on] / norm[on]
+        if w.sum() <= 0:
+            return float(cur.rho.max()), 1
+        w = w / w.sum()
+        exp = 0.0
+        for l, p in zip(lines[on], w):
+            cut = after.predict(self.env.action_space({"set_line_status": [(int(l), -1)]}))
+            exp += p * (min(float(cut.current_obs.rho.max()), diverged) if cut.converged else diverged)
+        return exp, 1 + int(on.sum())
 
     def attack_worst_rho(self, obs, act, k=None):
         """Worst max rho if, after act, one of the n1_k most loaded attackable lines is cut (N-1 against the
@@ -407,9 +479,15 @@ def run_chronic(policy, name):
     hours, cost_per_mw = env.delta_time_seconds / 3600, np.asarray(env.gen_cost_per_MW, dtype=float)
     redisp_mwh = redisp_cost = curtail_mwh = 0.0  # steps until the next decision, by decision source
     t0 = time.perf_counter()
+    mpc = getattr(policy, "mpc", None)
+    if mpc is not None:
+        mpc.reset()
+    n_mpc = 0
     done = False
     while not done:
         act = noop
+        if mpc is not None:
+            mpc.observe(obs)
         if obs.rho.max() >= policy.rho_threshold:
             queue = []
             act, k = policy.act(obs)
@@ -445,6 +523,13 @@ def run_chronic(policy, name):
                 if prev is not None:
                     act = prev
                     n_prevent += 1
+            if (act == noop and mpc is not None and policy.mpc_mode in ("safe", "both") and steps % policy.mpc_period == 0
+                    and (obs.rho.max() >= policy.mpc_above or np.abs(obs.target_dispatch).max() > 0.5)):
+                mact, k, _ = mpc.plan(obs)
+                n_sim += k
+                if mact is not None:
+                    act = mact
+                    n_mpc += 1
             if (act == noop and getattr(policy, "balance_period", 0) and steps % policy.balance_period == 0
                     and obs.rho.max() >= policy.balance_above):
                 bal, k = policy.balance(obs)  # preventive move to even out the flows
@@ -465,7 +550,7 @@ def run_chronic(policy, name):
             "n_simulate": n_sim, "n_balance": n_balance, "n_redispatch": n_redispatch,
             "n_redispatch_revert": n_redispatch_revert,
             "redispatch_mwh": round(redisp_mwh, 2), "redispatch_cost": round(redisp_cost, 1),
-            "curtail_mwh": round(curtail_mwh, 2), "n_prevent": n_prevent, "n_curtail": n_curtail, "gaps": gaps, "seconds": round(time.perf_counter() - t0, 2)}
+            "curtail_mwh": round(curtail_mwh, 2), "n_prevent": n_prevent, "n_curtail": n_curtail, "n_mpc": n_mpc, "gaps": gaps, "seconds": round(time.perf_counter() - t0, 2)}
 
 
 def init_worker(ckpt, topk, kwargs):
@@ -529,6 +614,19 @@ def main():
     ap.add_argument("--prev-gain", type=float, default=0.02, help="preventive redispatch: required score improvement")
     ap.add_argument("--prev-n1", type=int, default=1,
                     help="preventive redispatch: score = worst max rho after losing one of the n most loaded attackable lines (0 = max rho)")
+    ap.add_argument("--cf-model", default="", help="with --topk: long-term safety model (train_cf_model.py --save)")
+    ap.add_argument("--cf-k", type=int, default=8, help="--cf-model picks among the first k safe actions")
+    ap.add_argument("--cf-when", default="always", choices=["always", "lines_out"],
+                    help="--cf-model: at every decision, or only while some line is disconnected")
+    ap.add_argument("--attack-k", type=int, default=0,
+                    help="with --topk: among the first k safe actions, play the lowest expected max rho after the opponent's attack")
+    ap.add_argument("--mpc", default="", choices=["", "safe", "fallback", "both"],
+                    help="model predictive redispatch (mpc_redispatch.py): in safe states, as the fallback, or both")
+    ap.add_argument("--mpc-horizon", type=int, default=6, help="MPC: steps planned ahead")
+    ap.add_argument("--mpc-objective", default="total", choices=["total", "move"],
+                    help="MPC cost on the total redispatch (pulls it back to zero) or only on the moves")
+    ap.add_argument("--mpc-period", type=int, default=3, help="MPC in safe states: steps between plans")
+    ap.add_argument("--mpc-above", type=float, default=0.7, help="MPC in safe states: plan when max rho >= this (or redispatch is active)")
     ap.add_argument("--list-order", action="store_true",
                     help="ablation: ignore the policy, rank by the action list's order (without --stop-rho: Greedy on the first --topk)")
     ap.add_argument("--warmup", type=int, default=5, help="val chronics used to warm up obs normalization")
@@ -546,7 +644,9 @@ def main():
                   redispatch=args.redispatch, redispatch_revert=args.redispatch_revert,
                   no_topology=args.no_topology, list_order=args.list_order, curtail=args.curtail,
                   prev_redispatch=args.prev_redispatch, prev_period=args.prev_period, prev_above=args.prev_above,
-                  prev_gain=args.prev_gain, prev_n1=args.prev_n1)
+                  prev_gain=args.prev_gain, prev_n1=args.prev_n1, cf_model=args.cf_model, cf_k=args.cf_k,
+                  cf_when=args.cf_when, attack_k=args.attack_k, mpc=args.mpc, mpc_horizon=args.mpc_horizon,
+                  mpc_period=args.mpc_period, mpc_above=args.mpc_above, mpc_objective=args.mpc_objective)
     split = json.load(open(args.split))
     if os.path.isdir(split["env"]):  # the split names a dataset folder (bus118: one mix), play that one
         kwargs["g2o_env"] = split["env"]
@@ -587,6 +687,10 @@ def main():
         "no_topology": args.no_topology,
         "list_order": args.list_order,
         "curtail": args.curtail,
+        "cf_model": [os.path.basename(args.cf_model), args.cf_k, args.cf_when] if args.cf_model else None,
+        "attack_k": args.attack_k,
+        "mpc": [args.mpc, args.mpc_horizon, args.mpc_period, args.mpc_above, args.mpc_objective] if args.mpc else None,
+        "mean_mpc_moves": float(np.mean([r["n_mpc"] for r in results])),
         "preventive": [args.prev_redispatch, args.prev_period, args.prev_above, args.prev_gain, args.prev_n1] if args.prev_redispatch else None,
         "mean_preventive_moves": float(np.mean([r["n_prevent"] for r in results])),
         "mean_curtail_moves": float(np.mean([r["n_curtail"] for r in results])),
@@ -626,6 +730,10 @@ def main():
         + (f"_rd{args.redispatch}" + ("r" if args.redispatch_revert else "") if args.redispatch else "") \
         + ("_notopo" if args.no_topology else "") + ("_listorder" if args.list_order else "") \
         + (f"_cu{args.curtail}" if args.curtail else "") \
+        + (f"_cf{args.cf_k}" + ("lo" if args.cf_when == "lines_out" else "") if args.cf_model else "") \
+        + (f"_atk{args.attack_k}" if args.attack_k else "") \
+        + (f"_mpc{args.mpc}h{args.mpc_horizon}p{args.mpc_period}a{args.mpc_above:g}" + ("mv" if args.mpc_objective == "move" else "")
+           if args.mpc else "") \
         + (f"_prev{args.prev_redispatch}p{args.prev_period}a{args.prev_above:g}g{args.prev_gain:g}n{args.prev_n1}" if args.prev_redispatch else "")
     suffix += f"_on-{args.env_id}" if args.env_id else ""
     suffix += f"_{os.path.basename(args.split).removesuffix('.json')}" if "g2o_env" in kwargs else ""  # one file per mix

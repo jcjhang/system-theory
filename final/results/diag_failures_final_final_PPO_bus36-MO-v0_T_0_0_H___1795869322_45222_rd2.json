@@ -1,0 +1,540 @@
+[
+ {
+  "chronic": "Scenario_april_000",
+  "survived": false,
+  "steps": 895,
+  "survival": 0.11101463656660879,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 2,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8881217241287231
+ },
+ {
+  "chronic": "Scenario_april_010",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_april_020",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_april_030",
+  "survived": false,
+  "steps": 3718,
+  "survival": 0.4611758868767055,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 6,
+  "overload_steps_last12": 6,
+  "lines_out": 3,
+  "decisions_last12": 6,
+  "best_sim_rho_last": 1.1385172605514526
+ },
+ {
+  "chronic": "Scenario_april_040",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_august_002",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_august_012",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_august_022",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_august_032",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_august_042",
+  "survived": false,
+  "steps": 532,
+  "survival": 0.06598858843959315,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 6,
+  "overload_steps_last12": 6,
+  "lines_out": 4,
+  "decisions_last12": 6,
+  "best_sim_rho_last": 1.197715163230896
+ },
+ {
+  "chronic": "Scenario_december_004",
+  "survived": false,
+  "steps": 808,
+  "survival": 0.10022326966013397,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 5,
+  "overload_steps_last12": 5,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8623477220535278
+ },
+ {
+  "chronic": "Scenario_december_014",
+  "survived": false,
+  "steps": 1255,
+  "survival": 0.15566856859340114,
+  "exception": "BackendError",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.9535969495773315
+ },
+ {
+  "chronic": "Scenario_december_024",
+  "survived": false,
+  "steps": 326,
+  "survival": 0.04043661622426197,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 1,
+  "lines_out": 2,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8730679750442505
+ },
+ {
+  "chronic": "Scenario_december_034",
+  "survived": false,
+  "steps": 949,
+  "survival": 0.11771272637062763,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 5,
+  "overload_steps_last12": 5,
+  "lines_out": 4,
+  "decisions_last12": 12,
+  "best_sim_rho_last": 0.7975010871887207
+ },
+ {
+  "chronic": "Scenario_december_044",
+  "survived": false,
+  "steps": 800,
+  "survival": 0.09923096005953858,
+  "exception": "BackendError",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 8,
+  "lines_out": 4,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8969172835350037
+ },
+ {
+  "chronic": "Scenario_february_006",
+  "survived": false,
+  "steps": 2299,
+  "survival": 0.285164971471099,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 0,
+  "decisions_last12": 11,
+  "best_sim_rho_last": 0.861981987953186
+ },
+ {
+  "chronic": "Scenario_february_016",
+  "survived": false,
+  "steps": 277,
+  "survival": 0.03435871992061523,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 12,
+  "best_sim_rho_last": 0.8374837040901184
+ },
+ {
+  "chronic": "Scenario_february_026",
+  "survived": false,
+  "steps": 4797,
+  "survival": 0.5950136442570082,
+  "exception": "BackendError",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 7,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.9069947004318237
+ },
+ {
+  "chronic": "Scenario_february_036",
+  "survived": false,
+  "steps": 127,
+  "survival": 0.01575291490945175,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 4,
+  "overload_steps_last12": 4,
+  "lines_out": 1,
+  "decisions_last12": 4,
+  "best_sim_rho_last": 1.0164542198181152
+ },
+ {
+  "chronic": "Scenario_february_046",
+  "survived": false,
+  "steps": 2612,
+  "survival": 0.32398908459439346,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 0,
+  "decisions_last12": 4,
+  "best_sim_rho_last": 0.8410180807113647
+ },
+ {
+  "chronic": "Scenario_january_008",
+  "survived": false,
+  "steps": 476,
+  "survival": 0.059042421235425455,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 3,
+  "best_sim_rho_last": 1.0107159614562988
+ },
+ {
+  "chronic": "Scenario_january_018",
+  "survived": false,
+  "steps": 1563,
+  "survival": 0.1938724882163235,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 4,
+  "overload_steps_last12": 4,
+  "lines_out": 2,
+  "decisions_last12": 4,
+  "best_sim_rho_last": 1.0300097465515137
+ },
+ {
+  "chronic": "Scenario_january_028",
+  "survived": false,
+  "steps": 193,
+  "survival": 0.023939469114363683,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 3,
+  "best_sim_rho_last": 1.3396402597427368
+ },
+ {
+  "chronic": "Scenario_january_038",
+  "survived": false,
+  "steps": 1021,
+  "survival": 0.1266435127759861,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 0,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8563080430030823
+ },
+ {
+  "chronic": "Scenario_july_000",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_july_010",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_july_020",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_july_030",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_july_040",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_june_002",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_june_012",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_june_022",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_june_032",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_june_042",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_march_004",
+  "survived": false,
+  "steps": 1439,
+  "survival": 0.178491689407095,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 5,
+  "best_sim_rho_last": 0.827778697013855
+ },
+ {
+  "chronic": "Scenario_march_014",
+  "survived": false,
+  "steps": 3824,
+  "survival": 0.4743239890845944,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8484256863594055
+ },
+ {
+  "chronic": "Scenario_march_024",
+  "survived": false,
+  "steps": 2497,
+  "survival": 0.3097246340858348,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 23,
+  "overload_steps_last12": 11,
+  "lines_out": 4,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.980403482913971
+ },
+ {
+  "chronic": "Scenario_march_034",
+  "survived": false,
+  "steps": 4241,
+  "survival": 0.5260481270156289,
+  "exception": "BackendError",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 8,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.9200109839439392
+ },
+ {
+  "chronic": "Scenario_march_044",
+  "survived": false,
+  "steps": 505,
+  "survival": 0.06263954353758372,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 0,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8509906530380249
+ },
+ {
+  "chronic": "Scenario_may_006",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_may_016",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_may_026",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_may_036",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_may_046",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_november_008",
+  "survived": false,
+  "steps": 154,
+  "survival": 0.019101959811461174,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 10,
+  "best_sim_rho_last": 0.8610936999320984
+ },
+ {
+  "chronic": "Scenario_november_018",
+  "survived": false,
+  "steps": 3880,
+  "survival": 0.4812701562887621,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 2,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.873780369758606
+ },
+ {
+  "chronic": "Scenario_november_028",
+  "survived": false,
+  "steps": 293,
+  "survival": 0.036343339121806005,
+  "exception": "BackendError",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 5,
+  "lines_out": 2,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8863126635551453
+ },
+ {
+  "chronic": "Scenario_november_038",
+  "survived": false,
+  "steps": 1226,
+  "survival": 0.15207144629124286,
+  "exception": "IllegalAction",
+  "attack_in_progress": true,
+  "attack_age": 6,
+  "overload_steps_last12": 6,
+  "lines_out": 4,
+  "decisions_last12": 6,
+  "best_sim_rho_last": 1.2263778448104858
+ },
+ {
+  "chronic": "Scenario_october_000",
+  "survived": false,
+  "steps": 1652,
+  "survival": 0.20491193252294715,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 8,
+  "overload_steps_last12": 8,
+  "lines_out": 3,
+  "decisions_last12": 8,
+  "best_sim_rho_last": 1.0079365968704224
+ },
+ {
+  "chronic": "Scenario_october_010",
+  "survived": false,
+  "steps": 1087,
+  "survival": 0.13483006698089803,
+  "exception": "IllegalAction",
+  "attack_in_progress": true,
+  "attack_age": 7,
+  "overload_steps_last12": 7,
+  "lines_out": 3,
+  "decisions_last12": 10,
+  "best_sim_rho_last": 0.7962530851364136
+ },
+ {
+  "chronic": "Scenario_october_020",
+  "survived": false,
+  "steps": 601,
+  "survival": 0.07454725874472835,
+  "exception": "IllegalAction",
+  "attack_in_progress": false,
+  "attack_age": null,
+  "overload_steps_last12": 12,
+  "lines_out": 4,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 1.0305372476577759
+ },
+ {
+  "chronic": "Scenario_october_030",
+  "survived": false,
+  "steps": 7453,
+  "survival": 0.9244604316546763,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 3,
+  "overload_steps_last12": 3,
+  "lines_out": 1,
+  "decisions_last12": 3,
+  "best_sim_rho_last": 1.240525484085083
+ },
+ {
+  "chronic": "Scenario_october_040",
+  "survived": false,
+  "steps": 6854,
+  "survival": 0.8501612503100967,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 5,
+  "overload_steps_last12": 5,
+  "lines_out": 2,
+  "decisions_last12": 5,
+  "best_sim_rho_last": 1.0207951068878174
+ },
+ {
+  "chronic": "Scenario_september_002",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_september_012",
+  "survived": true
+ },
+ {
+  "chronic": "Scenario_september_022",
+  "survived": false,
+  "steps": 1452,
+  "survival": 0.1801041925080625,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 6,
+  "overload_steps_last12": 6,
+  "lines_out": 3,
+  "decisions_last12": 6,
+  "best_sim_rho_last": 1.241899847984314
+ },
+ {
+  "chronic": "Scenario_september_032",
+  "survived": false,
+  "steps": 530,
+  "survival": 0.06574051103944431,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 9,
+  "overload_steps_last12": 9,
+  "lines_out": 1,
+  "decisions_last12": 13,
+  "best_sim_rho_last": 0.8762279152870178
+ },
+ {
+  "chronic": "Scenario_september_042",
+  "survived": false,
+  "steps": 1386,
+  "survival": 0.17191763830315057,
+  "exception": "BackendError",
+  "attack_in_progress": true,
+  "attack_age": 0,
+  "overload_steps_last12": 0,
+  "lines_out": 0,
+  "decisions_last12": 7,
+  "best_sim_rho_last": 0.851757824420929
+ }
+]

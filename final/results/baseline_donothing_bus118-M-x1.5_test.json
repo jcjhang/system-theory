@@ -1,0 +1,139 @@
+{
+ "summary": {
+  "agent": "donothing",
+  "env": "/extra_home2/frank/data_grid2op/l2rpn_neurips_2020_track2_small/l2rpn_neurips_2020_track2_x1.5",
+  "subset": "test",
+  "n_chronics": 12,
+  "n_actions_in_set": 0,
+  "n1_period": null,
+  "mean_survival": 0.3147275283221699,
+  "ci95": 0.23890651656183962,
+  "full_completion_rate": 0.25,
+  "mean_overload_steps": 12.083333333333334,
+  "mean_actions": 0.0,
+  "mean_simulate_per_step": 0.0,
+  "wall_seconds": 22.4
+ },
+ "per_chronic": [
+  {
+   "chronic": "Scenario_april_05",
+   "steps": 2736,
+   "max_steps": 8062,
+   "survival": 0.33936988340362195,
+   "n_actions": 0,
+   "n_overload_steps": 17,
+   "n_simulate": 0,
+   "seconds": 5.89
+  },
+  {
+   "chronic": "Scenario_august_05",
+   "steps": 8061,
+   "max_steps": 8062,
+   "survival": 0.9998759612999256,
+   "n_actions": 0,
+   "n_overload_steps": 4,
+   "n_simulate": 0,
+   "seconds": 16.13
+  },
+  {
+   "chronic": "Scenario_december_05",
+   "steps": 688,
+   "max_steps": 8062,
+   "survival": 0.08533862565120318,
+   "n_actions": 0,
+   "n_overload_steps": 13,
+   "n_simulate": 0,
+   "seconds": 2.05
+  },
+  {
+   "chronic": "Scenario_february_05",
+   "steps": 127,
+   "max_steps": 8062,
+   "survival": 0.01575291490945175,
+   "n_actions": 0,
+   "n_overload_steps": 13,
+   "n_simulate": 0,
+   "seconds": 0.37
+  },
+  {
+   "chronic": "Scenario_january_05",
+   "steps": 984,
+   "max_steps": 8062,
+   "survival": 0.12205408087323245,
+   "n_actions": 0,
+   "n_overload_steps": 19,
+   "n_simulate": 0,
+   "seconds": 2.7
+  },
+  {
+   "chronic": "Scenario_july_05",
+   "steps": 102,
+   "max_steps": 8062,
+   "survival": 0.012651947407591168,
+   "n_actions": 0,
+   "n_overload_steps": 14,
+   "n_simulate": 0,
+   "seconds": 0.16
+  },
+  {
+   "chronic": "Scenario_june_05",
+   "steps": 682,
+   "max_steps": 8062,
+   "survival": 0.08459439345075663,
+   "n_actions": 0,
+   "n_overload_steps": 10,
+   "n_simulate": 0,
+   "seconds": 1.9
+  },
+  {
+   "chronic": "Scenario_march_05",
+   "steps": 418,
+   "max_steps": 8062,
+   "survival": 0.051848176631108904,
+   "n_actions": 0,
+   "n_overload_steps": 12,
+   "n_simulate": 0,
+   "seconds": 0.66
+  },
+  {
+   "chronic": "Scenario_may_05",
+   "steps": 8061,
+   "max_steps": 8062,
+   "survival": 0.9998759612999256,
+   "n_actions": 0,
+   "n_overload_steps": 7,
+   "n_simulate": 0,
+   "seconds": 11.65
+  },
+  {
+   "chronic": "Scenario_november_05",
+   "steps": 101,
+   "max_steps": 8062,
+   "survival": 0.012527908707516746,
+   "n_actions": 0,
+   "n_overload_steps": 12,
+   "n_simulate": 0,
+   "seconds": 0.29
+  },
+  {
+   "chronic": "Scenario_october_05",
+   "steps": 427,
+   "max_steps": 8062,
+   "survival": 0.052964524931778716,
+   "n_actions": 0,
+   "n_overload_steps": 18,
+   "n_simulate": 0,
+   "seconds": 0.59
+  },
+  {
+   "chronic": "Scenario_september_05",
+   "steps": 8061,
+   "max_steps": 8062,
+   "survival": 0.9998759612999256,
+   "n_actions": 0,
+   "n_overload_steps": 6,
+   "n_simulate": 0,
+   "seconds": 10.46
+  }
+ ]
+}

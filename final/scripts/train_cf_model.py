@@ -6,8 +6,10 @@ state is dropped: it is the action the original trajectory played, and states we
 failure, so its label is biased (experiments.md E23-B). A small MLP is trained with 5-fold cross-validation grouped by
 chronic, and evaluated where it matters: within a state, does the candidate it ranks first survive more often than a
 random one (or the lowest simulated max rho, or the policy's order)?
+With data from --attack-seeds K > 1, --label frac trains on the fraction of rollouts that survive (soft label), and the
+picks are always scored with that fraction (less noisy than one rollout); --data takes several shard files.
 Usage:
-  python train_cf_model.py --data ../data/cf_ppo_s0_rd2_train.npz [--save ../data/cf_model.pt]
+  python train_cf_model.py --data ../data/cf_ppo_s0_rd2_train.npz [--label frac] [--save ../data/cf_model.pt]
 """
 import argparse
 import json
@@ -50,14 +52,15 @@ def pick_scores(keys, alive, score):
             continue
         a = alive[m][np.argmax(score[m])]
         out_all.append(a)
-        if 0 < alive[m].sum() < len(m):
+        if alive[m].min() < alive[m].max():
             out_mixed.append(a)
     return out_all, out_mixed
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
+    ap.add_argument("--data", required=True, nargs="+")
+    ap.add_argument("--label", default="alive", choices=["alive", "frac"], help="frac: fraction of the attacker seeds that survive")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--epochs", type=int, default=30)
@@ -67,7 +70,11 @@ def main():
     ap.add_argument("--save", default="", help="also train on all data and save the model with its normalization")
     cli = ap.parse_args()
 
-    d = np.load(cli.data)
+    files = [np.load(f) for f in cli.data]
+    fields = ["x", "rho", "rank", "alive", "chronic", "state"] + (["alive_frac"] if "alive_frac" in files[0] else [])
+    d = {k: np.concatenate([f[k] for f in files]) for k in fields}
+    if "alive_frac" not in d:
+        d["alive_frac"] = d["alive"].astype(np.float32)
     keys = np.array([f"{c}/{s}" for c, s in zip(d["chronic"], d["state"])])
     # drop the first safe candidate of each state (the replayed original action, biased label)
     keep = np.ones(len(keys), bool)
@@ -75,7 +82,9 @@ def main():
         m = np.flatnonzero(keys == k)
         keep[m[np.argmin(d["rank"][m])]] = False
     x = np.concatenate([d["x"], d["rho"][:, None]], axis=1)[keep]
-    y = d["alive"][keep].astype(np.float32)
+    alive = d["alive"][keep].astype(np.float32)
+    frac = d["alive_frac"][keep].astype(np.float32)
+    y = frac if cli.label == "frac" else alive
     keys, rank, rho, chronic = keys[keep], d["rank"][keep], d["rho"][keep], d["chronic"][keep]
 
     chronics = np.unique(chronic)
@@ -94,15 +103,15 @@ def main():
     rng = np.random.default_rng(1)
     for name, score in [("model", pred), ("lowest_sim_rho", -rho), ("policy_order", -rank.astype(float)),
                         ("random", rng.random(len(y)))]:
-        a, m = pick_scores(keys, y, score)
+        a, m = pick_scores(keys, frac, score)
         res[name] = {"all_states": round(float(np.mean(a)), 3), "mixed_states": round(float(np.mean(m)), 3)}
-    oracle, _ = pick_scores(keys, y, y + 1e-3 * rng.random(len(y)))
+    oracle, _ = pick_scores(keys, frac, frac + 1e-3 * rng.random(len(y)))
     res["oracle"] = {"all_states": round(float(np.mean(oracle)), 3)}
-    # sample-level AUC of the held-out predictions
+    # sample-level AUC of the held-out predictions (against the first rollout)
     order = np.argsort(pred)
     ranks = np.empty(len(pred)); ranks[order] = np.arange(len(pred))
-    npos = y.sum()
-    auc = (ranks[y == 1].sum() - npos * (npos - 1) / 2) / (npos * (len(y) - npos))
+    npos = alive.sum()
+    auc = (ranks[alive == 1].sum() - npos * (npos - 1) / 2) / (npos * (len(alive) - npos))
     print(json.dumps({"n_samples": int(len(y)), "n_states": int(len(np.unique(keys))), "heldout_auc": round(float(auc), 3),
                       "pick_alive_rate": res}, indent=1))
 

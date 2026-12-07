@@ -12,6 +12,10 @@ played from a copy, followed by the normal control loop for --horizon steps. Eac
   x     = observation after the candidate action (obs.simulate), as the policy sees it (gym vector)
   steps = steps survived after it (capped at --horizon), alive = steps >= horizon or the chronic ended
 States with fewer than 2 safe candidates are skipped (nothing to choose). The test chronics are never used.
+With --attack-seeds K, each candidate is rolled out K times: the first with the attacker's random state of the
+original trajectory (the K=1 data), the others with the attacker reseeded. alive_frac (the fraction of rollouts that
+survive) is a less noisy label than one rollout, where surviving is often luck (which line is attacked next).
+--shard i/n runs every n-th train chronic (to split the work over machines); train_cf_model.py merges the files.
 Usage:
   python gen_counterfactual.py --ckpt ../RL2Grid/checkpoint/<run>.tar --split ../splits/bus36-MO-v0.json \
       --subset train --redispatch 2 --workers 16 --out ../data/cf_<name>_train.npz
@@ -76,6 +80,7 @@ def run_chronic(name):
     obs = reset()
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     xs, steps_out, alive, state_id, rank, rho_out = [], [], [], [], [], []
+    alive_frac, steps_all = [], []
     queue, steps, done, n_states, last = [], 0, False, 0, -10**9
     while not done:
         if (obs.rho.max() >= policy.rho_threshold and n_states < cap and steps >= lo
@@ -94,10 +99,16 @@ def run_chronic(name):
             if len(cands) >= 2:
                 snap = env.copy()
                 for r, i, m, x in cands:
-                    env_c = snap.copy()
-                    n, ended = rollout(policy, env_c, policy.actions[i], CLI.horizon)
-                    env_c.close()
-                    xs.append(x); steps_out.append(n); alive.append(n >= CLI.horizon or ended)
+                    runs = []
+                    for k in range(CLI.attack_seeds):
+                        env_c = snap.copy()
+                        if k:
+                            env_c._opponent.seed(zlib.crc32(f"{name}/{n_states}/{r}/{k}".encode()) % (2**31))
+                        n, ended = rollout(policy, env_c, policy.actions[i], CLI.horizon)
+                        env_c.close()
+                        runs.append((n, n >= CLI.horizon or ended))
+                    xs.append(x); steps_out.append(runs[0][0]); alive.append(runs[0][1])
+                    alive_frac.append(np.mean([a for _, a in runs])); steps_all.append([n for n, _ in runs])
                     state_id.append(n_states); rank.append(r); rho_out.append(m)
                 snap.close()
                 n_states += 1
@@ -108,7 +119,8 @@ def run_chronic(name):
     dim = policy.obs_space.shape[0]
     return (name, np.array(xs, dtype=np.float32).reshape(-1, dim), np.array(steps_out, dtype=np.int32),
             np.array(alive, dtype=bool), np.array(state_id, dtype=np.int32), np.array(rank, dtype=np.int32),
-            np.array(rho_out, dtype=np.float32), steps, survived)
+            np.array(rho_out, dtype=np.float32), steps, survived, np.array(alive_frac, dtype=np.float32),
+            np.array(steps_all, dtype=np.int32).reshape(-1, CLI.attack_seeds))
 
 
 def main():
@@ -130,11 +142,14 @@ def main():
     ap.add_argument("--n-cand", type=int, default=8, help="safe candidates per state (policy order)")
     ap.add_argument("--max-rank", type=int, default=60, help="look at most this far down the policy's ranking")
     ap.add_argument("--horizon", type=int, default=288)
+    ap.add_argument("--attack-seeds", type=int, default=1, help="rollouts per candidate with different attacker seeds")
+    ap.add_argument("--shard", default="0/1", help="i/n: only every n-th chronic, starting at i")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--out", required=True)
     cli = ap.parse_args()
 
-    names = json.load(open(cli.split))[cli.subset][: cli.limit or None]
+    i, n = map(int, cli.shard.split("/"))
+    names = json.load(open(cli.split))[cli.subset][: cli.limit or None][i::n]
     assert cli.subset != "test", "counterfactual rollouts must not use the test chronics"
     t0 = time.perf_counter()
     with Pool(cli.workers, initializer=init_worker, initargs=(cli,)) as pool:
@@ -143,7 +158,8 @@ def main():
     out = dict(x=np.concatenate([r[1] for r in results]), steps=np.concatenate([r[2] for r in results]),
                alive=np.concatenate([r[3] for r in results]), state=np.concatenate([r[4] for r in results]),
                rank=np.concatenate([r[5] for r in results]), rho=np.concatenate([r[6] for r in results]),
-               chronic=chronic, horizon=cli.horizon)
+               chronic=chronic, horizon=cli.horizon, alive_frac=np.concatenate([r[9] for r in results]),
+               steps_all=np.concatenate([r[10] for r in results]))
     os.makedirs(os.path.dirname(cli.out) or ".", exist_ok=True)
     np.savez_compressed(cli.out, **out)
     # states where the candidates disagree are the informative ones
@@ -155,6 +171,7 @@ def main():
     print(json.dumps({"ckpt": os.path.basename(cli.ckpt), "subset": cli.subset, "n_chronics": len(results),
                       "n_states": len(groups), "n_samples": int(len(out["alive"])),
                       "alive_rate": float(out["alive"].mean()) if len(out["alive"]) else None,
+                      "alive_frac_mean": float(out["alive_frac"].mean()) if len(out["alive"]) else None,
                       "states_with_mixed_outcomes": int(mixed),
                       "mean_steps_main_run": float(np.mean([r[7] for r in results])),
                       "chronics_survived": int(sum(r[8] for r in results)),

@@ -61,7 +61,7 @@ class Policy:
                  redispatch_steps=(1.0, 0.5), redispatch_revert=False, no_topology=False,
                  list_order=False, curtail=0, prev_redispatch=0, prev_period=12, prev_above=0.7, prev_gain=0.02,
                  prev_n1=1, g2o_env="", cf_model="", cf_k=8, cf_when="always", attack_k=0,
-                 mpc="", mpc_horizon=6, mpc_period=3, mpc_above=0.7, mpc_objective="total"):
+                 mpc="", mpc_horizon=6, mpc_period=3, mpc_above=0.7, mpc_objective="total", select_rho=False, saferec=False):
         th.set_num_threads(1)
         ckpt = th.load(ckpt_path, map_location="cpu", weights_only=False)
         self.args = ckpt["args"]
@@ -72,6 +72,8 @@ class Policy:
         self.milp_fallback = milp_fallback
         self.n1_k, self.n1_margin, self.n1_tries = n1_k, n1_margin, n1_tries
         self.value_select = value_select
+        self.saferec = saferec
+        self.select_rho = select_rho  # with value_select: play the safe action with the lowest simulated max rho
         self.stop_rho_lines_out = stop_rho_lines_out
         self.balance_period, self.balance_above = balance_period, balance_above
         self.balance_gain, self.balance_k, self.no_revert = balance_gain, balance_k, no_revert
@@ -296,6 +298,8 @@ class Policy:
                 risks.append(r)
                 n_sim += k
             best = safe[int(np.argmin(risks))][0]
+        elif len(safe) > 1 and self.select_rho:
+            best = min(safe, key=lambda t: t[2])[0]
         elif len(safe) > 1 and self.cf is not None:  # long-term safety model (same features as gen_counterfactual.py)
             net, mu, sd = self.cf
             feats = np.stack([np.append(self.obs_space.to_gym(o).astype(np.float32), m) for _, o, m in safe])
@@ -473,7 +477,7 @@ def run_chronic(policy, name):
     noop = env.action_space({})
     reco = policy.args.heuristic_type == "reconnect"
     queue = []  # pending heuristic actions (RL2Grid plays a whole list before recomputing it)
-    steps = n_decisions = n_actions = n_overload = n_sim = n_balance = n_redispatch_revert = n_redispatch = n_prevent = n_curtail = 0
+    steps = n_decisions = n_actions = n_overload = n_sim = n_balance = n_redispatch_revert = n_redispatch = n_prevent = n_curtail = n_saferec_skip = 0
     gaps, last = {"noop": [], "list": [], "milp": [], "redisp": []}, None
     # redispatch volume and cost: |actual dispatch| of every generator, both directions paid (like the L2RPN score)
     hours, cost_per_mw = env.delta_time_seconds / 3600, np.asarray(env.gen_cost_per_MW, dtype=float)
@@ -503,8 +507,18 @@ def run_chronic(policy, name):
         elif reco:
             if not queue:
                 queue = reco_and_revert_actions(obs, env, revert=not getattr(policy, "no_revert", False))
-            if queue:
-                act = queue.pop(0)
+            while queue:
+                cand = queue.pop(0)
+                if getattr(policy, "saferec", False):
+                    # --saferec: simulate the heuristic action first and skip it if it ends the episode, is illegal,
+                    # or brings max rho back to the threshold (mostly reverts that undo the agent's last fix)
+                    sim_obs, _, sim_done, info = obs.simulate(cand)
+                    n_sim += 1
+                    if sim_done or info.get("is_illegal") or info.get("exception") or sim_obs.rho.max() >= policy.rho_threshold:
+                        n_saferec_skip += 1
+                        continue
+                act = cand
+                break
             if act == noop and getattr(policy, "curtail", 0):
                 rev, k = policy.revert_curtail(obs)
                 n_sim += k
@@ -548,7 +562,7 @@ def run_chronic(policy, name):
     return {"chronic": name, "steps": steps, "max_steps": max_steps, "survival": steps / max_steps,
             "n_decisions": n_decisions, "n_actions": n_actions, "n_overload_steps": n_overload,
             "n_simulate": n_sim, "n_balance": n_balance, "n_redispatch": n_redispatch,
-            "n_redispatch_revert": n_redispatch_revert,
+            "n_redispatch_revert": n_redispatch_revert, "n_saferec_skip": n_saferec_skip,
             "redispatch_mwh": round(redisp_mwh, 2), "redispatch_cost": round(redisp_cost, 1),
             "curtail_mwh": round(curtail_mwh, 2), "n_prevent": n_prevent, "n_curtail": n_curtail, "n_mpc": n_mpc, "gaps": gaps, "seconds": round(time.perf_counter() - t0, 2)}
 
@@ -586,6 +600,10 @@ def main():
     ap.add_argument("--ensemble", default="", help="comma-separated extra checkpoints (same action list); their action probabilities are averaged with --ckpt's")
     ap.add_argument("--value-select", type=int, default=0,
                     help="with --topk: simulate until n safe actions are found, play the one with the highest critic value")
+    ap.add_argument("--saferec", action="store_true",
+                    help="safe states: simulate each reconnect/revert action first, skip it if max rho >= threshold, illegal or game over")
+    ap.add_argument("--select-rho", action="store_true",
+                    help="with --value-select n: play the safe action with the lowest simulated max rho instead of the critic's choice")
     ap.add_argument("--stop-rho-lines-out", type=float, default=0.0,
                     help="with --topk: --stop-rho to use while some line is disconnected (0 = same as --stop-rho)")
     ap.add_argument("--balance-period", type=int, default=0,
@@ -646,7 +664,8 @@ def main():
                   prev_redispatch=args.prev_redispatch, prev_period=args.prev_period, prev_above=args.prev_above,
                   prev_gain=args.prev_gain, prev_n1=args.prev_n1, cf_model=args.cf_model, cf_k=args.cf_k,
                   cf_when=args.cf_when, attack_k=args.attack_k, mpc=args.mpc, mpc_horizon=args.mpc_horizon,
-                  mpc_period=args.mpc_period, mpc_above=args.mpc_above, mpc_objective=args.mpc_objective)
+                  mpc_period=args.mpc_period, mpc_above=args.mpc_above, mpc_objective=args.mpc_objective,
+                  select_rho=args.select_rho, saferec=args.saferec)
     split = json.load(open(args.split))
     if os.path.isdir(split["env"]):  # the split names a dataset folder (bus118: one mix), play that one
         kwargs["g2o_env"] = split["env"]
@@ -678,7 +697,7 @@ def main():
         "n1_k": args.n1_k,
         "n1_margin": args.n1_margin,
         "n1_tries": args.n1_tries,
-        "value_select": args.value_select,
+        "value_select": args.value_select, "select_rho": args.select_rho, "saferec": args.saferec,
         "stop_rho_lines_out": args.stop_rho_lines_out,
         "balance": [args.balance_period, args.balance_above, args.balance_gain, args.balance_k] if args.balance_period else None,
         "no_revert": args.no_revert,
@@ -720,10 +739,10 @@ def main():
     suffix = (f"_top{args.topk}" if args.topk else "") + (f"_stop{args.stop_rho:g}" if args.stop_rho else "") \
         + (f"_thr{args.rho_threshold:g}" if args.rho_threshold else "") + (f"_milp{args.milp_fallback}" if args.milp_fallback else "") \
         + (f"_n1k{args.n1_k}m{args.n1_margin:g}t{args.n1_tries}" if args.n1_k else "") \
-        + (f"_ens{len(args.ensemble.split(','))}" if args.ensemble else "") + (f"_val{args.value_select}" if args.value_select else "") \
+        + (f"_ens{len(args.ensemble.split(','))}" if args.ensemble else "") + (f"_val{args.value_select}" + ("rho" if args.select_rho else "") if args.value_select else "") \
         + (f"_lo{args.stop_rho_lines_out:g}" if args.stop_rho_lines_out else "") \
         + (f"_bal{args.balance_period}a{args.balance_above:g}g{args.balance_gain:g}k{args.balance_k}" if args.balance_period else "") \
-        + ("_norevert" if args.no_revert else "") \
+        + ("_norevert" if args.no_revert else "") + ("_saferec" if args.saferec else "") \
         + (f"_hyb{args.hybrid_subs}{args.hybrid_mode}" if args.hybrid_subs else "") \
         + (f"_ml{args.milp_min_lines}" if args.milp_min_lines > 1 else "") \
         + (f"_mc{args.milp_move_cost:g}" if args.milp_move_cost != 1e-3 else "") \

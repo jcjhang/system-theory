@@ -61,7 +61,8 @@ class Policy:
                  redispatch_steps=(1.0, 0.5), redispatch_revert=False, no_topology=False,
                  list_order=False, curtail=0, prev_redispatch=0, prev_period=12, prev_above=0.7, prev_gain=0.02,
                  prev_n1=1, g2o_env="", cf_model="", cf_k=8, cf_when="always", attack_k=0,
-                 mpc="", mpc_horizon=6, mpc_period=3, mpc_above=0.7, mpc_objective="total", select_rho=False, saferec=False):
+                 mpc="", mpc_horizon=6, mpc_period=3, mpc_above=0.7, mpc_objective="total", select_rho=False, saferec=False,
+                 n1p=0.0, n1p_k=15, n1p_gain=0.02, n1p_rd=0):
         th.set_num_threads(1)
         ckpt = th.load(ckpt_path, map_location="cpu", weights_only=False)
         self.args = ckpt["args"]
@@ -73,6 +74,8 @@ class Policy:
         self.n1_k, self.n1_margin, self.n1_tries = n1_k, n1_margin, n1_tries
         self.value_select = value_select
         self.saferec = saferec
+        # --n1p lo: preventive N-1 in safe states with lo <= max rho < threshold (before the attack, not after)
+        self.n1p, self.n1p_k, self.n1p_gain, self.n1p_rd = n1p, n1p_k, n1p_gain, n1p_rd
         self.select_rho = select_rho  # with value_select: play the safe action with the lowest simulated max rho
         self.stop_rho_lines_out = stop_rho_lines_out
         self.balance_period, self.balance_above = balance_period, balance_above
@@ -383,6 +386,43 @@ class Policy:
         n_sim += k
         return (act if n_moves and m < cur - self.prev_gain else None), n_sim
 
+    def n1_worst(self, obs, act):
+        """Worst max rho after act and the loss of any one connected attackable line (all of them, not the top k)."""
+        return self.attack_worst_rho(obs, act, k=10**6)
+
+    def n1_preventive(self, obs):
+        """--n1p: if losing some attackable line would overload the grid (worst max rho >= 1 with do-nothing), play
+        among the policy's top n1p_k list actions the one with the lowest worst max rho over all attackable lines,
+        provided it is itself below the threshold and improves on do-nothing by n1p_gain; with n1p_rd, greedy
+        redispatch (same score) is then added on top. Returns (action or None, number of simulations)."""
+        noop = self.env.action_space({})
+        w0, n_sim = self.n1_worst(obs, noop)
+        if w0 < 1.0:
+            return None, n_sim
+        best, best_w = noop, w0
+        for i in self.rank(obs)[: self.n1p_k]:
+            a = self.actions[i]
+            m, k = sim_max_rho(obs, a)
+            n_sim += k
+            if not m < self.rho_threshold:
+                continue
+            w, k = self.n1_worst(obs, a)
+            n_sim += k
+            if w < best_w:
+                best, best_w = a, w
+        if self.n1p_rd:
+            def score(a):
+                m, k = sim_max_rho(obs, a)
+                if not m < self.rho_threshold:
+                    return np.inf, k
+                w, k2 = self.n1_worst(obs, a)
+                return w, k + k2
+            act, w, k, n_moves = greedy_redispatch(obs, self.env, best, best_w, 0.0, self.n1p_rd, score=score)
+            n_sim += k
+            if n_moves:
+                best, best_w = act, w
+        return (best if best_w < w0 - self.n1p_gain else None), n_sim
+
     def revert_redispatch(self, obs):
         """In a safe state: cancel the remaining target dispatch if the grid stays below the threshold."""
         gens = np.flatnonzero(np.abs(obs.target_dispatch) > 1e-3)
@@ -477,7 +517,7 @@ def run_chronic(policy, name):
     noop = env.action_space({})
     reco = policy.args.heuristic_type == "reconnect"
     queue = []  # pending heuristic actions (RL2Grid plays a whole list before recomputing it)
-    steps = n_decisions = n_actions = n_overload = n_sim = n_balance = n_redispatch_revert = n_redispatch = n_prevent = n_curtail = n_saferec_skip = 0
+    steps = n_decisions = n_actions = n_overload = n_sim = n_balance = n_redispatch_revert = n_redispatch = n_prevent = n_curtail = n_saferec_skip = n_n1p = 0
     gaps, last = {"noop": [], "list": [], "milp": [], "redisp": []}, None
     # redispatch volume and cost: |actual dispatch| of every generator, both directions paid (like the L2RPN score)
     hours, cost_per_mw = env.delta_time_seconds / 3600, np.asarray(env.gen_cost_per_MW, dtype=float)
@@ -517,8 +557,22 @@ def run_chronic(policy, name):
                     if sim_done or info.get("is_illegal") or info.get("exception") or sim_obs.rho.max() >= policy.rho_threshold:
                         n_saferec_skip += 1
                         continue
+                    if (getattr(policy, "n1p", 0) and obs.rho.max() >= policy.n1p and np.any(cand.set_bus != 0)):
+                        # with --n1p: do not revert a substation if that leaves the grid N-1 insecure
+                        w, k = policy.n1_worst(obs, cand)
+                        n_sim += k
+                        if w >= 1.0:
+                            n_saferec_skip += 1
+                            continue
                 act = cand
                 break
+            if act == noop and getattr(policy, "n1p", 0) and policy.n1p <= obs.rho.max() < policy.rho_threshold:
+                pa, k = policy.n1_preventive(obs)
+                n_sim += k
+                if pa is not None:
+                    act = pa
+                    queue = []
+                    n_n1p += 1
             if act == noop and getattr(policy, "curtail", 0):
                 rev, k = policy.revert_curtail(obs)
                 n_sim += k
@@ -562,7 +616,7 @@ def run_chronic(policy, name):
     return {"chronic": name, "steps": steps, "max_steps": max_steps, "survival": steps / max_steps,
             "n_decisions": n_decisions, "n_actions": n_actions, "n_overload_steps": n_overload,
             "n_simulate": n_sim, "n_balance": n_balance, "n_redispatch": n_redispatch,
-            "n_redispatch_revert": n_redispatch_revert, "n_saferec_skip": n_saferec_skip,
+            "n_redispatch_revert": n_redispatch_revert, "n_saferec_skip": n_saferec_skip, "n_n1p": n_n1p,
             "redispatch_mwh": round(redisp_mwh, 2), "redispatch_cost": round(redisp_cost, 1),
             "curtail_mwh": round(curtail_mwh, 2), "n_prevent": n_prevent, "n_curtail": n_curtail, "n_mpc": n_mpc, "gaps": gaps, "seconds": round(time.perf_counter() - t0, 2)}
 
@@ -600,6 +654,11 @@ def main():
     ap.add_argument("--ensemble", default="", help="comma-separated extra checkpoints (same action list); their action probabilities are averaged with --ckpt's")
     ap.add_argument("--value-select", type=int, default=0,
                     help="with --topk: simulate until n safe actions are found, play the one with the highest critic value")
+    ap.add_argument("--n1p", type=float, default=0.0,
+                    help="preventive N-1: in safe states with max rho >= this, move to the policy's top action that is safest against losing any attackable line (0 = off)")
+    ap.add_argument("--n1p-k", type=int, default=15, help="--n1p: number of the policy's top actions to check")
+    ap.add_argument("--n1p-gain", type=float, default=0.02, help="--n1p: required improvement of the worst max rho over do-nothing")
+    ap.add_argument("--n1p-rd", type=int, default=0, help="--n1p: greedy redispatch rounds added with the same N-1 score")
     ap.add_argument("--saferec", action="store_true",
                     help="safe states: simulate each reconnect/revert action first, skip it if max rho >= threshold, illegal or game over")
     ap.add_argument("--select-rho", action="store_true",
@@ -665,7 +724,8 @@ def main():
                   prev_gain=args.prev_gain, prev_n1=args.prev_n1, cf_model=args.cf_model, cf_k=args.cf_k,
                   cf_when=args.cf_when, attack_k=args.attack_k, mpc=args.mpc, mpc_horizon=args.mpc_horizon,
                   mpc_period=args.mpc_period, mpc_above=args.mpc_above, mpc_objective=args.mpc_objective,
-                  select_rho=args.select_rho, saferec=args.saferec)
+                  select_rho=args.select_rho, saferec=args.saferec,
+                  n1p=args.n1p, n1p_k=args.n1p_k, n1p_gain=args.n1p_gain, n1p_rd=args.n1p_rd)
     split = json.load(open(args.split))
     if os.path.isdir(split["env"]):  # the split names a dataset folder (bus118: one mix), play that one
         kwargs["g2o_env"] = split["env"]
@@ -697,7 +757,7 @@ def main():
         "n1_k": args.n1_k,
         "n1_margin": args.n1_margin,
         "n1_tries": args.n1_tries,
-        "value_select": args.value_select, "select_rho": args.select_rho, "saferec": args.saferec,
+        "value_select": args.value_select, "select_rho": args.select_rho, "saferec": args.saferec, "n1p": args.n1p, "n1p_k": args.n1p_k, "n1p_gain": args.n1p_gain, "n1p_rd": args.n1p_rd,
         "stop_rho_lines_out": args.stop_rho_lines_out,
         "balance": [args.balance_period, args.balance_above, args.balance_gain, args.balance_k] if args.balance_period else None,
         "no_revert": args.no_revert,
@@ -743,6 +803,7 @@ def main():
         + (f"_lo{args.stop_rho_lines_out:g}" if args.stop_rho_lines_out else "") \
         + (f"_bal{args.balance_period}a{args.balance_above:g}g{args.balance_gain:g}k{args.balance_k}" if args.balance_period else "") \
         + ("_norevert" if args.no_revert else "") + ("_saferec" if args.saferec else "") \
+        + (f"_n1p{args.n1p:g}k{args.n1p_k}" + (f"g{args.n1p_gain:g}" if args.n1p_gain != 0.02 else "") + (f"rd{args.n1p_rd}" if args.n1p_rd else "") if args.n1p else "") \
         + (f"_hyb{args.hybrid_subs}{args.hybrid_mode}" if args.hybrid_subs else "") \
         + (f"_ml{args.milp_min_lines}" if args.milp_min_lines > 1 else "") \
         + (f"_mc{args.milp_move_cost:g}" if args.milp_move_cost != 1e-3 else "") \

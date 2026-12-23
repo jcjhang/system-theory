@@ -186,7 +186,42 @@ def fig_bus118_lists():
     save(fig, "fig_bus118_lists")
 
 
+def fig_transfer_curve(max_steps=None, bin_steps=8000, name="fig_transfer_curve"):
+    """Transfer bus36-MO-v0 -> bus36-M: RL2Grid's in-training eval (policy alone, every 4k steps), fine-tune vs scratch.
+
+    Reads results/train_curves/<run>.txt ("step survival%" per line, grepped from the training logs). Each seed is
+    averaged over 8k-step bins (2 evals); line = mean of the 3 seeds, band = range over the seeds. Only the steps
+    that all 3 seeds of both runs have reached are shown.
+    """
+    def load(prefix):
+        return [np.loadtxt(f) for f in sorted(glob.glob(f"{RES}/train_curves/{prefix}_s*.txt"))]
+
+    groups = [("ft_bus36M_from_MOv0", BLUE, "轉移後 fine-tune（從 MO-v0 出發）"), ("scratch_bus36M", ORANGE, "從頭訓練")]
+    data = {g[0]: load(g[0]) for g in groups}
+    last = min(r[-1, 0] for runs in data.values() for r in runs)
+    if max_steps:
+        last = min(last, max_steps)
+    edges = np.arange(0, last + 1, bin_steps)
+    # one eval per bin (bin = eval interval): plot at the eval step; wider bins: at the bin centre
+    mid = (edges[1:] if bin_steps <= 4000 else (edges[:-1] + edges[1:]) / 2) / 1000
+    fig, ax = plt.subplots(figsize=(6.4, 3.2))
+    for prefix, color, label in groups:
+        per_seed = np.array([[r[(r[:, 0] > lo) & (r[:, 0] <= hi), 1].mean() for lo, hi in zip(edges[:-1], edges[1:])]
+                             for r in data[prefix]])
+        ax.fill_between(mid, per_seed.min(0), per_seed.max(0), color=color, alpha=0.15, lw=0)
+        ax.plot(mid, per_seed.mean(0), color=color, lw=2, marker="o", ms=3.5,
+                label=f"{label}（{len(per_seed)} 個 seed 平均，色帶為範圍）")
+    ax.set_xlim(0, edges[-1] / 1000)
+    ax.set_ylim(0, None)
+    ax.set_xlabel("在 bus36-M 上的訓練步數（千）")
+    ax.set_ylabel("訓練中評估的存活率（%）\npolicy 單獨出手、不模擬")
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1, fontsize=8)
+    save(fig, name)
+
+
 if __name__ == "__main__":
+    fig_transfer_curve()
+    fig_transfer_curve(max_steps=32000, bin_steps=4000, name="fig_transfer_curve_early")
     fig_build_up()
     fig_pareto_bus36()
     fig_headroom()
